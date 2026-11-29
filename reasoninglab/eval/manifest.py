@@ -38,6 +38,7 @@ class TaskManifest:
         self.template = template
         
     def load(self, *, indices: Iterable = None, download: bool = False):
+        self.tasks = []
         if not self.data_path.is_file() and download: self.download()
         with open(self.data_path) as f:
             # Load based on if it is json or jsonl

@@ -17,6 +17,7 @@ class RLConfig:
     """Parameters for training RLVR
     """
     pass
+
 @dataclass
 class EvalConfig:
     """Parameters for benchmark evaluation
