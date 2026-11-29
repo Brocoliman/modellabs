@@ -13,7 +13,7 @@ from .manifest import TaskManifest
 # =======================================
 
 class Runner:
-    def __init__(self, chatmodel: ChatModel, *, tasks: TaskManifest, evaluate: EvalConfig, load_tasks=True):
+    def __init__(self, chatmodel: ChatModel, *, tasks: TaskManifest, evaluate: EvalConfig, load_tasks=False):
         self.chatmodel = chatmodel
         self.tasks = tasks
         self.evaluate = evaluate
