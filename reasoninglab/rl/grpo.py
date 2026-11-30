@@ -24,8 +24,14 @@ class GRPOTrainer:
         self.tasks = tasks
         self.runner = runner
     
-    
-    
+
+"""
+in addition to what is in grpo.ipynb, add
+- measure in terms of steps instead of task_idx, and loop steps around the tasks
+- include task slice and step information in StepStats
+- create container class, RunStats, that handles saving
+- handle periodic evals & checkpoint saving
+"""   
 
 
 # sequence level _logprobs，takes logprobs: masks to only output tokens, and sums

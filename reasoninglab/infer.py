@@ -46,7 +46,8 @@ class SampleBatch:
         output_ids: (B, T_right)
             Includes all EOS
         response_mask: (B, T-1)
-            Only includes output tokens, including the first EOS
+            Must be applied onto full_ids, the full sequence, via seq_logprobs
+            Will mask-in output tokens, including the first EOS
             entry t represents the inclusion/exclusion of token t+1
         
     """
