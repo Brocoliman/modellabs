@@ -24,7 +24,7 @@ class GRPOConfig:
     n_rollouts_microbatch: int
     shuffle_seed: int = 0
     eps: float = 1e-4
-    lr: float = 1e-5
+    lr: float = 1e-5  # note: this *may* have some issues with bf16
     optim_name: str = 'adamw'
     steps: int = None
     

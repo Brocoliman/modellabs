@@ -95,7 +95,7 @@ class GRPOTrainer:
             rewards = rewards.reshape([n_prompts, n_rollouts])  # (P, G)
             
             # 3. Calculate advantages: (P, G)
-            advantages = (rewards - rewards.mean(dim=1, keepdim=True))/(rewards.std(dim=1, keepdim=True)+eps).detach()
+            advantages = ((rewards - rewards.mean(dim=1, keepdim=True))/(rewards.std(dim=1, keepdim=True)+eps)).detach()
             
             # 4. Microbatch the logprobs
             stepstat = StepStats(step=step, epoch=epoch,
