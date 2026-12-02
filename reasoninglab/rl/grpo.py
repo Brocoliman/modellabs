@@ -2,6 +2,9 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+import math
+import random
+
 from ..config import *
 from ..infer import ChatModel
 from ..eval.manifest import TaskManifest
@@ -25,9 +28,9 @@ class GRPOTrainer:
     Defines:
         train:
             train the model, including initialization, which will reset fields
-            all training configuration is in the RLConfig
+            all training configuration is in the config
     """
-    def __init__(self, chatmodel: ChatModel, *, tasks: TaskManifest, training: RLConfig, runner: Runner = None):
+    def __init__(self, chatmodel: ChatModel, *, tasks: TaskManifest, training: GRPOConfig, runner: Runner = None):
         self.chatmodel = chatmodel
         self.model = self.chatmodel.model
         self.tasks = tasks
@@ -36,8 +39,94 @@ class GRPOTrainer:
         
         assert self.tasks.loaded
     
-    def train(self, training: RLConfig | None = None):
-        raise NotImplementedError
+    def train(self, training: GRPOConfig | None = None):
+        n_tasks = len(self.tasks)  # remember that this only includes the tasks that were loaded from the entire manifest
+        
+        # training parameters
+        training = training or self.training
+        n_rollouts = training.n_rollouts
+        n_prompts_max = training.n_prompts_max
+        n_rollouts_microbatch = training.n_rollouts_microbatch
+        shuffle_seed = training.shuffle_seed
+        eps = training.eps
+        lr = training.lr
+        optim_name = training.optim_name
+        steps = training.steps or math.ceil(n_tasks / n_prompts_max)
+        
+        # setup
+        runstats = RunStats()
+        rng = random.Random(shuffle_seed)
+        perm_task_indices = [i for i in range(n_tasks)]
+        if optim_name == 'adamw':
+            optimizer = torch.optim.AdamW(self.model.parameters(), lr=lr)
+        elif optim_name == 'adam':
+            optimizer = torch.optim.Adam(self.model.parameters(), lr=lr)
+        else:
+            raise ValueError("optim_name is unknown")
+        
+        # training loop
+        self.model.train()
+        task_idx = 0
+        epoch = 0
+        for step in range(steps):
+            # Check if this step starts on new epoch (note: always triggers on the first step)
+            if task_idx == 0:
+                epoch += 1
+                rng.shuffle(perm_task_indices)
+            
+            ################
+            ##### GRPO #####
+            
+            optimizer.zero_grad()
+            
+            # 1. Rollout on batch
+            task_indices = perm_task_indices[task_idx:min(n_tasks,task_idx+n_prompts_max)]
+            task_batch = [self.tasks[i] for i in task_indices]
+            n_prompts = len(task_batch) 
+            input_ids = [self.chatmodel.tokenizer.encode(self.tasks.chat_prompt(task)) for task in task_batch]
+            samples = self.chatmodel.samples(input_ids, repeats=n_rollouts)
+            
+            # 2. Calculate scores
+            samples_txt = samples.decode_output()
+            B = n_prompts * n_rollouts
+            rewards = torch.empty([B], device=self.chatmodel.device)
+            for i, output in enumerate(samples_txt):
+                _, rewards[i], _ = self.tasks.score(output, task_batch[i // n_rollouts])
+            rewards = rewards.reshape([n_prompts, n_rollouts])  # (P, G)
+            
+            # 3. Calculate advantages: (P, G)
+            advantages = (rewards - rewards.mean(dim=1, keepdim=True))/(rewards.std(dim=1, keepdim=True)+eps).detach()
+            
+            # 4. Microbatch the logprobs
+            stepstat = StepStats(step=step, epoch=epoch,
+                                rewards=rewards.tolist(), advantages=advantages.tolist(), 
+                                samples_txt=samples_txt, samples_len=samples.T_out.tolist())
+            for mb_idx in range(0, B, n_rollouts_microbatch):
+                mb_slice = slice(mb_idx,min(B, mb_idx+n_rollouts_microbatch))
+                mb_logp = seq_logprobs(
+                    self.chatmodel.logprobs(samples.full_ids[mb_slice], 
+                                    samples.T_pad[mb_slice]), 
+                    samples.response_mask[mb_slice])
+                # 5. Compute loss of microbatch
+                mb_loss = -(advantages.reshape(-1)[mb_slice] * mb_logp).sum() / B
+                mb_loss.backward()
+                stepstat.pg_loss += mb_loss.item()
+            
+            # Clip large gradient norms for training stability, and store it
+            stepstat.grad_norm = torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0).item()
+            
+            stepstat.loss = stepstat.pg_loss
+            runstats.add(stepstat)
+            
+            # 6. Update weights
+            optimizer.step()
+            
+            ##### End of GRPO #####
+            #######################
+            
+            # Roll task index forward
+            task_idx += n_prompts_max
+            if task_idx >= n_tasks: task_idx = 0
         
     
 

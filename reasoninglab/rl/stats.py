@@ -7,6 +7,7 @@ class StepStats:
     Used for recording data, and recording additional metrics
     """
     step: int 
+    epoch: int 
     rewards: list[list[float]]
     advantages: list[list[float]]
     samples_txt: list[str]
@@ -24,6 +25,8 @@ class RunStats:
         self.statslist = []
     
     def add(self, stepstats: StepStats):
+        # need tqdm / tensorboard stuff here
+        
         self.statslist.append(stepstats)
     
     def save(self):

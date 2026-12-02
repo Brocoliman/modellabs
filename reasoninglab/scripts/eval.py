@@ -17,7 +17,7 @@ parser.add_argument('--temp', '--temperature', type=float, default=SAMPLER_QWEN0
 parser.add_argument('--p', '--nucleus-top-p', type=float, default=SAMPLER_QWEN06.nucleus_top_p)
 parser.add_argument('--k', '--consistency-k', type=int, default=EVALUATOR_QWEN06.consistency_k)
 parser.add_argument("--task-range", nargs=2, type=int, default=EVALUATOR_QWEN06.task_range)
-parser.add_argument("--output-dir", type=Path, default=EVALUATOR_QWEN06.out_path)
+parser.add_argument("--output-dir", type=Path, default=EVALUATOR_QWEN06.rollout_path)
 args = parser.parse_args()
 
 

@@ -28,7 +28,7 @@ class Runner:
         num_tasks = len(self.tasks)
         num_correct = 0
         start_time = time.perf_counter()
-        with open(self.evaluate.out_path, 'w') as f:
+        with open(self.evaluate.rollout_path, 'w') as f:
             for i, task in enumerate(tqdm(self.tasks), start=1):
                 # Encode prompt
                 prompt = self.tasks.chat_prompt(task)

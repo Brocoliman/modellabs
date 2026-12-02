@@ -13,25 +13,33 @@ PATH_DATA = HERE / 'data'
 # ===== Configurations
 
 @dataclass
-class RLConfig:
+class GRPOConfig:
     """Parameters for training RLVR
     """
+    ckpt_path: Path 
+    rollout_path: Path 
+        
     n_rollouts: int
     n_prompts_max: int
     n_rollouts_microbatch: int
+    shuffle_seed: int = 0
     eps: float = 1e-4
     lr: float = 1e-5
     optim_name: str = 'adamw'
     steps: int = None
+    
+    def __post_init__(self):
+        assert self.n_rollouts >= 2, "Group size must be at least 2 for GRPO"
 
 @dataclass
 class EvalConfig:
     """Parameters for benchmark evaluation
     These are directly used by Runner
     """
+    rollout_path: Path
+    
     consistency_k: int = 1
     task_range: Iterable = None
-    out_path: Path = None
 
 @dataclass
 class CheckpointConfig:
@@ -41,6 +49,7 @@ class CheckpointConfig:
     hf_name: str
     root_dir: Path
     tokenizer_dir: Path
+    
     eos_token_id: int
     device_name: str = 'mps'
     
