@@ -25,8 +25,11 @@ class TaskManifest:
     answer_key: str
     
     def __init__(self, split: str, template: str, ):
+        # Ensure split is valid
         if split not in self.splits: raise ValueError(...)
         self.split = split
+        
+        # Load into correct json container
         data_path_jsonl = self.data_dir / f'{self.bench_name}_{split}.jsonl'
         data_path_json = self.data_dir / f'{self.bench_name}_{split}.json'
         if data_path_jsonl.exists():
@@ -34,10 +37,16 @@ class TaskManifest:
         else:
             self.data_path = data_path_json
 
+        # Data fields
         self.tasks: list[Task] = list()
         self.template = template
         
+        # Loaded flag contract
+        self.loaded = False
+        
     def load(self, *, indices: Iterable = None, download: bool = False):
+        if self.loaded: raise ValueError('Tasks are already loaded')
+        self.loaded = True
         self.tasks = []
         if not self.data_path.is_file() and download: self.download()
         with open(self.data_path) as f:

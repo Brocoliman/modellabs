@@ -6,7 +6,7 @@ uv.lock
 qwen3/
 data/
 out/
-_temp/
+_workspace/
 *.png
 *.pth
 *.safetensors

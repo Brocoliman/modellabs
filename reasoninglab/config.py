@@ -16,7 +16,13 @@ PATH_DATA = HERE / 'data'
 class RLConfig:
     """Parameters for training RLVR
     """
-    pass
+    n_rollouts: int
+    n_prompts_max: int
+    n_rollouts_microbatch: int
+    eps: float = 1e-4
+    lr: float = 1e-5
+    optim_name: str = 'adamw'
+    steps: int = None
 
 @dataclass
 class EvalConfig:
@@ -36,7 +42,7 @@ class CheckpointConfig:
     root_dir: Path
     tokenizer_dir: Path
     eos_token_id: int
-    device: str = 'mps'
+    device_name: str = 'mps'
     
 @dataclass
 class SamplingConfig:

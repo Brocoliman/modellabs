@@ -100,7 +100,7 @@ class ChatModel:
         self.spec = spec
         self.sampling = sampling
         self.ckpt = ckpt
-        self.device = torch.device(self.ckpt.device)
+        self.device = torch.device(self.ckpt.device_name)
         if load: self._load()
     
     def _load(self):
