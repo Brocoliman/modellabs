@@ -40,11 +40,22 @@ class TaskManifest:
         # Data fields
         self.tasks: list[Task] = list()
         self.template = template
-        self.template_name = template_name
+        self.template_name = template_name  # this is just used for display / label
         
         # Loaded flag contract
         self.loaded = False
-        
+    
+    # For display and config saving
+    def describe(self) -> dict:
+        return {
+            'bench_name': self.bench_name,
+            'split': self.split,
+            'template': self.template,
+            'template_name': self.template_name,
+            'task_ids': [task.id for task in self.tasks]
+        }
+    
+    # Load the tasks into the container, refuses if already loaded
     def load(self, *, indices: Iterable = None, download: bool = False):
         if self.loaded: raise ValueError('Tasks are already loaded')
         self.loaded = True
@@ -56,16 +67,20 @@ class TaskManifest:
                 tasks_raw: list[dict] = [json.loads(line) for line in f if line.strip()]
             else:  # .json
                 tasks_raw: list[dict] = json.load(f)
-                
-            # Create tasks
-            if indices is None:  # assign ids first, and gather from indices
+            
+            # Create ids for each task
+            # This MUST yield the same ids for each task every time
+            if indices is None:
                 pairs = list(enumerate(tasks_raw))
             else:
                 pairs = [(i, tasks_raw[i]) for i in indices]  # right now stores id as the index
+
+            # Create tasks
             for id, task_raw in pairs:
                 task = Task(id=id, query=task_raw[self.query_key], answer=task_raw[self.answer_key], properties=task_raw)
                 self.tasks.append(task)
     
+    # Generate the prompt for a task using the assigned template
     def chat_prompt(self, task) -> str:
         raise NotImplementedError
     
