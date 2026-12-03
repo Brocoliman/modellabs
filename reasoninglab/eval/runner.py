@@ -1,6 +1,7 @@
 import torch
 import torch.nn as nn
 
+from dataclasses import asdict
 import time
 import json
 from tqdm import tqdm
@@ -30,6 +31,7 @@ class Runner:
         out_dir = self.evaluate.out_dir
         out_dir = out_dir / f"{time.strftime('%Y%m%d_%H%M%S')}_{self.tasks.bench_name}_{self.tasks.template_name}"
         out_dir.mkdir(parents=True, exist_ok=True)
+        self.write_config(out_dir)
         
         num_tasks = len(self.tasks)
         num_correct = 0
@@ -64,6 +66,18 @@ class Runner:
                     tqdm.write(f"Progress: {i}/{num_tasks} |  Correct: {num_correct} | Elapsed: {elapsed:0.3f}")
         accuracy = num_correct/num_tasks*100
         print(f"Accuracy: {num_correct}/{num_tasks} = {accuracy:.1f}%")
+    
+    def write_config(self, out_dir):
+        with open(out_dir / 'config.json', 'w') as f:
+            config_dict = {
+                'model_spec': asdict(self.chatmodel.spec),  # model spec description
+                'model_sampling': asdict(self.chatmodel.sampling),  # model sampler description
+                'model_ckpt': asdict(self.chatmodel.ckpt),  # model checkpoint description
+                
+                'task_manifest': self.tasks.describe(),  # task manifest description
+                'eval': asdict(self.evaluate), # eval configuration description
+            }
+            f.write(json.dumps(config_dict, default=str, indent=2))
 
     def grade(self, task, outputs: list[str], finish_reasons: list[str]) -> tuple[list[GradedSample], GradedSample]:
         # Note: a lot of the plumbing here is just to handle k-sampling 
