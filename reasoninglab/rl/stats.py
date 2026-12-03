@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 import tqdm
 
+from ..eval.gradedsample import GradedSample
+
 @dataclass
 class StepStats:
     """Data report per stat with detached and CPU datatypes
@@ -10,8 +12,7 @@ class StepStats:
     epoch: int 
     rewards: list[list[float]]
     advantages: list[list[float]]
-    samples_txt: list[str]
-    samples_len: list[int]
+    graded_samples: list[GradedSample]
     grad_norm: float = 0
     loss: float = 0
     pg_loss: float = 0

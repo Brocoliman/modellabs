@@ -15,7 +15,7 @@ from .weights import hf_to_local_format
 from ._vendor.tokenizer import Qwen3Tokenizer
 
 class SampleBatch:
-    """Handle model output
+    """Handle model output (in tokens, as opposed to GradedSample)
     
     Requires:
         full_ids: (B, T)

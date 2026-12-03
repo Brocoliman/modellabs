@@ -87,20 +87,27 @@ class GRPOTrainer:
             samples = self.chatmodel.samples(input_ids, repeats=n_rollouts)
             
             # 2. Calculate scores
-            samples_txt = samples.decode_output()
             B = n_prompts * n_rollouts
             rewards = torch.empty([B], device=self.chatmodel.device)
-            for i, output in enumerate(samples_txt):
-                _, rewards[i], _ = self.tasks.score(output, task_batch[i // n_rollouts])
+            outputs = samples.decode_output()
+            extracted = [None for _ in range(B)]    # stats
+            scores = [None for _ in range(B)]       # stats
+            feedback = [None for _ in range(B)]     # stats
+            n_tokens = samples.T_out.tolist()       # stats
+            for i, output in enumerate(outputs):
+                extracted[i], rewards[i], feedback[i] = self.tasks.score(output, task_batch[i // n_rollouts])
+                scores[i] = rewards[i]
             rewards = rewards.reshape([n_prompts, n_rollouts])  # (P, G)
             
             # 3. Calculate advantages: (P, G)
             advantages = ((rewards - rewards.mean(dim=1, keepdim=True))/(rewards.std(dim=1, keepdim=True)+eps)).detach()
             
             # 4. Microbatch the logprobs
-            stepstat = StepStats(step=step, epoch=epoch,
-                                rewards=rewards.tolist(), advantages=advantages.tolist(), 
-                                samples_txt=samples_txt, samples_len=samples.T_out.tolist())
+            graded_samples = [                      # stats
+                GradedSample(output=outputs[i], finish_reason=samples.finish_reasons[i], extracted=extracted[i],
+                            score=scores[i], feedback=feedback[i], n_tokens=n_tokens[i]) for i in range(B)]
+            stepstat = StepStats(                   # stats
+                step=step, epoch=epoch, rewards=rewards.tolist(), advantages=advantages.tolist(), graded_samples=graded_samples)
             for mb_idx in range(0, B, n_rollouts_microbatch):
                 mb_slice = slice(mb_idx,min(B, mb_idx+n_rollouts_microbatch))
                 mb_logp = seq_logprobs(
@@ -110,13 +117,13 @@ class GRPOTrainer:
                 # 5. Compute loss of microbatch
                 mb_loss = -(advantages.reshape(-1)[mb_slice] * mb_logp).sum() / B
                 mb_loss.backward()
-                stepstat.pg_loss += mb_loss.item()
+                stepstat.pg_loss += mb_loss.item()  # stats
             
             # Clip large gradient norms for training stability, and store it
             stepstat.grad_norm = torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0).item()
             
-            stepstat.loss = stepstat.pg_loss
-            runstats.add(stepstat)
+            stepstat.loss = stepstat.pg_loss        # stats
+            runstats.add(stepstat)                  # stats
             
             # 6. Update weights
             optimizer.step()

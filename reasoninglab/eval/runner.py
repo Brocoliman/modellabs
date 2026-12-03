@@ -8,6 +8,7 @@ from tqdm import tqdm
 from ..config import *
 from ..infer import ChatModel
 from .manifest import TaskManifest
+from .gradedsample import GradedSample
 
 
 # =======================================
@@ -37,18 +38,18 @@ class Runner:
                 output_sample = self.chatmodel.samples(input_ids, repeats=self.evaluate.consistency_k)
                 outputs = output_sample.decode_output()
                 # Grade output
-                samples, final_answer, final_score, final_feedback = self.grade(task, outputs, output_sample.finish_reasons)
-                num_correct += final_score
+                graded_samples, final_sample = self.grade(task, outputs, output_sample.finish_reasons)
+                num_correct += final_sample.score
                 
                 # Record results
                 record = {
                     'task_id': str(task.id),
                     'problem': task.query,
                     'correct_answer': task.answer,
-                    'samples': samples,
-                    'final_answer': final_answer, 
-                    'score': final_score,
-                    'feedback': final_feedback
+                    'samples': graded_samples,
+                    'final_answer': final_sample.extracted, 
+                    'score': final_sample.score,
+                    'feedback': final_sample.feedback
                 }
                 f.write(json.dumps(record, ensure_ascii=False) + '\n')
                 
@@ -58,33 +59,28 @@ class Runner:
         accuracy = num_correct/num_tasks*100
         print(f"Accuracy: {num_correct}/{num_tasks} = {accuracy:.1f}%")
 
-    def grade(self, task, outputs: list[str], finish_reasons: list[str]) -> tuple[list[dict], str, int, str]:
+    def grade(self, task, outputs: list[str], finish_reasons: list[str]) -> tuple[list[GradedSample], GradedSample]:
         # Note: a lot of the plumbing here is just to handle k-sampling 
         #   Otherwise, only the extract_normalized_answer and grade_answer line are needed
-        num_samples = len(outputs)
-        sample_template = {'output': ..., 'finish_reason':..., 'extracted': ..., 'score': ..., 'feedback': ...}
-        samples: list[dict] = [sample_template.copy() for _ in range(num_samples)]
+        graded_samples: list[GradedSample] = []
         answer_counts: dict[str, int] = dict()
         final_answer: str = None
         
         # Find max answer first
         for i, (output, finish_reason) in enumerate(zip(outputs, finish_reasons)):
-            extracted_answer = self.tasks.extract_normalized_answer(output)
-            if extracted_answer != '':  # exclude answers that are likely not valid from the vote 
-                answer_counts[extracted_answer] = answer_counts.get(extracted_answer, 0) + 1
-                if answer_counts[extracted_answer] > answer_counts.get(final_answer, 0):
-                    final_answer = extracted_answer
-            samples[i]['output'] = output
-            samples[i]['finish_reason'] = finish_reason
-            samples[i]['extracted'] = extracted_answer
+            extracted = self.tasks.extract_normalized_answer(output)
+            if extracted != '':  # exclude answers that are likely not valid from the vote 
+                answer_counts[extracted] = answer_counts.get(extracted, 0) + 1
+                if answer_counts[extracted] > answer_counts.get(final_answer, 0):
+                    final_answer = extracted
+            sample = GradedSample(output=output, finish_reason=finish_reason, extracted=extracted)
         
         # Then grade each
-        for sample in samples: 
-            score, feedback = self.tasks.grade_answer(sample['extracted'], task)
-            sample['score'] = score
-            sample['feedback'] = feedback
+        for sample in graded_samples: 
+            sample.score, sample.feedback = self.tasks.grade_answer(sample.extracted, task)
             
         # Regrade final answer: this also helps avoid selection bias if the grader is not deterministic
         final_score, final_feedback = self.tasks.grade_answer(final_answer, task)
+        final_sample = GradedSample(extracted=final_answer, score=final_score, feedback=final_feedback)
         
-        return samples, final_answer, final_score, final_feedback
+        return graded_samples, final_sample
