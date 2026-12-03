@@ -34,7 +34,8 @@ else:
     raise ValueError
 
 sampling = replace(SAMPLER_QWEN06, temperature=args.temp, nucleus_top_p=args.p, max_new_tokens=args.max_tokens)
-chatmodel = ChatModel(SPEC_QWEN06, sampling, QWEN06_BASE)
+ckpt = replace(QWEN06_BASE, local_weights_path=args.ckpt)
+chatmodel = ChatModel(SPEC_QWEN06, sampling, ckpt)
 
 evaluate = replace(EVALUATOR_QWEN06, consistency_k=args.k, task_range=args.task_range)
 

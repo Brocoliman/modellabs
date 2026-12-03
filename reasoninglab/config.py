@@ -50,8 +50,9 @@ class CheckpointConfig:
     hf_name: str
     root_dir: Path
     tokenizer_dir: Path
+    local_weights_path: Path | None = None
     
-    eos_token_id: int
+    eos_token_id: int = None
     device_name: str = 'mps'
     
 @dataclass

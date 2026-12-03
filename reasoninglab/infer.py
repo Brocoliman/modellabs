@@ -107,7 +107,8 @@ class ChatModel:
         # Load tokenizer & weights
         self.tokenizer = Qwen3Tokenizer(tokenizer_file_path=self.ckpt.tokenizer_dir)
         self.model = Qwen3(self.spec)
-        self.model.load_state_dict(hf_to_local_format(self.spec, self.ckpt.root_dir), strict=True)
+        sd = torch.load(self.ckpt.local_weights_path, map_location='cpu') if self.ckpt.local_weights_path else hf_to_local_format(self.spec, self.ckpt.root_dir)
+        self.model.load_state_dict(sd, strict=True)
         self.model.to(self.device, dtype=self.spec.dtype)
         
     ##### Display functions (str in, str out)
