@@ -16,8 +16,7 @@ PATH_DATA = HERE / 'data'
 class GRPOConfig:
     """Parameters for training RLVR
     """
-    ckpt_path: Path 
-    rollout_path: Path 
+    out_dir: Path 
         
     n_rollouts: int
     n_prompts_max: int
@@ -26,6 +25,7 @@ class GRPOConfig:
     eps: float = 1e-4
     lr: float = 1e-5  # note: this *may* have some issues with bf16
     optim_name: str = 'adamw'
+    save_interval: float = 1800.
     steps: int = None
     
     def __post_init__(self):

@@ -10,5 +10,5 @@ class GradedSample:
     extracted: str = None
     score: int = None
     feedback: str = None
-    n_tokens: str = None
+    n_tokens: int = None
     

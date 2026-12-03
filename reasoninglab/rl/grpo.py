@@ -2,13 +2,17 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from dataclasses import asdict
+import json
 import math
 import random
+import time
 
 from ..config import *
 from ..infer import ChatModel
 from ..eval.manifest import TaskManifest
 from ..eval.runner import Runner
+from ..eval.gradedsample import GradedSample
 from .stats import *
 
 
@@ -44,6 +48,7 @@ class GRPOTrainer:
         
         # training parameters
         training = training or self.training
+        out_dir = training.out_dir
         n_rollouts = training.n_rollouts
         n_prompts_max = training.n_prompts_max
         n_rollouts_microbatch = training.n_rollouts_microbatch
@@ -51,12 +56,16 @@ class GRPOTrainer:
         eps = training.eps
         lr = training.lr
         optim_name = training.optim_name
+        save_interval = training.save_interval
         steps = training.steps or math.ceil(n_tasks / n_prompts_max)
         
-        # setup
-        runstats = RunStats()
+        ## setup
+        # stats recording
+        (out_dir / 'ckpt').mkdir(parents=True, exist_ok=True)
+        # Task shuffling every epoch
         rng = random.Random(shuffle_seed)
-        perm_task_indices = [i for i in range(n_tasks)]
+        perm_task_indices = [i for i in range(n_tasks)]  
+        # Optimizer
         if optim_name == 'adamw':
             optimizer = torch.optim.AdamW(self.model.parameters(), lr=lr)
         elif optim_name == 'adam':
@@ -65,76 +74,94 @@ class GRPOTrainer:
             raise ValueError("optim_name is unknown")
         
         # training loop
-        self.model.train()
         task_idx = 0
         epoch = 0
-        for step in range(steps):
-            # Check if this step starts on new epoch (note: always triggers on the first step)
-            if task_idx == 0:
-                epoch += 1
-                rng.shuffle(perm_task_indices)
-            
-            ################
-            ##### GRPO #####
-            
-            optimizer.zero_grad()
-            
-            # 1. Rollout on batch
-            task_indices = perm_task_indices[task_idx:min(n_tasks,task_idx+n_prompts_max)]
-            task_batch = [self.tasks[i] for i in task_indices]
-            n_prompts = len(task_batch) 
-            input_ids = [self.chatmodel.tokenizer.encode(self.tasks.chat_prompt(task)) for task in task_batch]
-            samples = self.chatmodel.samples(input_ids, repeats=n_rollouts)
-            
-            # 2. Calculate scores
-            B = n_prompts * n_rollouts
-            rewards = torch.empty([B], device=self.chatmodel.device)
-            outputs = samples.decode_output()
-            extracted = [None for _ in range(B)]    # stats
-            scores = [None for _ in range(B)]       # stats
-            feedback = [None for _ in range(B)]     # stats
-            n_tokens = samples.T_out.tolist()       # stats
-            for i, output in enumerate(outputs):
-                extracted[i], rewards[i], feedback[i] = self.tasks.score(output, task_batch[i // n_rollouts])
-                scores[i] = rewards[i]
-            rewards = rewards.reshape([n_prompts, n_rollouts])  # (P, G)
-            
-            # 3. Calculate advantages: (P, G)
-            advantages = ((rewards - rewards.mean(dim=1, keepdim=True))/(rewards.std(dim=1, keepdim=True)+eps)).detach()
-            
-            # 4. Microbatch the logprobs
-            graded_samples = [                      # stats
-                GradedSample(output=outputs[i], finish_reason=samples.finish_reasons[i], extracted=extracted[i],
-                            score=scores[i], feedback=feedback[i], n_tokens=n_tokens[i]) for i in range(B)]
-            stepstat = StepStats(                   # stats
-                step=step, epoch=epoch, rewards=rewards.tolist(), advantages=advantages.tolist(), graded_samples=graded_samples)
-            for mb_idx in range(0, B, n_rollouts_microbatch):
-                mb_slice = slice(mb_idx,min(B, mb_idx+n_rollouts_microbatch))
-                mb_logp = seq_logprobs(
-                    self.chatmodel.logprobs(samples.full_ids[mb_slice], 
-                                    samples.T_pad[mb_slice]), 
-                    samples.response_mask[mb_slice])
-                # 5. Compute loss of microbatch
-                mb_loss = -(advantages.reshape(-1)[mb_slice] * mb_logp).sum() / B
-                mb_loss.backward()
-                stepstat.pg_loss += mb_loss.item()  # stats
-            
-            # Clip large gradient norms for training stability, and store it
-            stepstat.grad_norm = torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0).item()
-            
-            stepstat.loss = stepstat.pg_loss        # stats
-            runstats.add(stepstat)                  # stats
-            
-            # 6. Update weights
-            optimizer.step()
-            
-            ##### End of GRPO #####
-            #######################
-            
-            # Roll task index forward
-            task_idx += n_prompts_max
-            if task_idx >= n_tasks: task_idx = 0
-        
+        last_save = time.monotonic()  # use time-based checkpoint saving
+        self.model.train()
+        with (open(out_dir / 'rollouts.jsonl', 'a') as f_rollouts, 
+            open(out_dir / 'metrics.jsonl', 'a') as f_metrics):
+            for step in range(steps):
+                # Check if this step begines a new epoch (note: always triggers on the first step)
+                if task_idx == 0:
+                    epoch += 1
+                    rng.shuffle(perm_task_indices)
+                
+                ################
+                ##### GRPO #####
+                
+                optimizer.zero_grad()
+                
+                # 1. Rollout on batch
+                task_indices = perm_task_indices[task_idx:min(n_tasks,task_idx+n_prompts_max)]
+                task_batch = [self.tasks[i] for i in task_indices]
+                n_prompts = len(task_batch) 
+                input_ids = [self.chatmodel.tokenizer.encode(self.tasks.chat_prompt(task)) for task in task_batch]
+                samples = self.chatmodel.samples(input_ids, repeats=n_rollouts)
+                
+                # 2. Calculate scores
+                B = n_prompts * n_rollouts
+                rewards = torch.empty([B], device=self.chatmodel.device)
+                outputs = samples.decode_output()
+                graded_samples = []                     # for record
+                for i, output in enumerate(outputs):
+                    extracted, score, feedback = self.tasks.score(output, task_batch[i // n_rollouts])
+                    rewards[i] = score
+                    graded_samples.append(
+                        GradedSample(output=outputs[i], finish_reason=samples.finish_reasons[i], extracted=extracted, 
+                                     score=score, feedback=feedback, n_tokens=samples.T_out[i].item()))
+                rewards = rewards.reshape([n_prompts, n_rollouts])  # (P, G)
+                
+                # 3. Calculate advantages: (P, G)
+                advantages = ((rewards - rewards.mean(dim=1, keepdim=True))/(rewards.std(dim=1, keepdim=True)+eps)).detach()
+                
+                # 4. Microbatch the logprobs
+                stepstat = StepStats(step=step, epoch=epoch)
+                for mb_idx in range(0, B, n_rollouts_microbatch):
+                    mb_slice = slice(mb_idx,min(B, mb_idx+n_rollouts_microbatch))
+                    mb_logp = seq_logprobs(
+                        self.chatmodel.logprobs(samples.full_ids[mb_slice], 
+                                        samples.T_pad[mb_slice]), 
+                        samples.response_mask[mb_slice])
+                    # 5. Compute loss of microbatch
+                    mb_loss = -(advantages.reshape(-1)[mb_slice] * mb_logp).sum() / B
+                    mb_loss.backward()
+                    stepstat.pg_loss += mb_loss.item()  # stats
+                stepstat.loss = stepstat.pg_loss
+                
+                # Clip large gradient norms for training stability, and store it
+                stepstat.grad_norm = torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0).item()
+                
+                # 6. Update weights
+                optimizer.step()
+                
+                ##### End of GRPO #####
+                #######################
+                
+                ##### Indexing
+                # Roll task index forward
+                task_idx += n_prompts_max
+                if task_idx >= n_tasks: task_idx = 0
+                
+                ##### Rollouts & Stats & Checkpoints
+                for i in range(n_prompts):
+                    task = self.tasks[task_indices[i]]
+                    f_rollouts.write(json.dumps({
+                        'step': step,
+                        'epoch': epoch,
+                        'task_id': task.id,
+                        'problem': None, # save space
+                        'correct_answer': task.answer,
+                        'rewards': rewards[i].tolist(),
+                        'advantages': advantages[i].tolist(),
+                        'samples': [asdict(sample) for sample in graded_samples[i*n_rollouts:(i+1)*n_rollouts]]
+                         }) + '\n')
+                f_metrics.write(json.dumps(asdict(stepstat)) + '\n')
+                
+                if time.monotonic() - last_save > save_interval:
+                    last_save = time.monotonic()
+                    torch.save(self.model.state_dict(), out_dir / 'ckpt' / f'ckpt_step{step}.pth')
+        # After-loop save
+        torch.save(self.model.state_dict(), out_dir / 'ckpt' / f'ckpt_step{step}.pth')
     
 
 """
