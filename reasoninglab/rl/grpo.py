@@ -65,6 +65,7 @@ class GRPOTrainer:
         # Data records
         out_dir = out_dir / time.strftime('%Y%m%d_%H%M%S')
         (out_dir / 'ckpt').mkdir(parents=True, exist_ok=True)
+        self.write_config(out_dir)
         progress_bar = tqdm.tqdm(range(steps))
         last_save = time.monotonic()  # use time-based checkpoint saving
         # Wandb just copies the metrics file
@@ -184,6 +185,18 @@ class GRPOTrainer:
                 torch.mps.empty_cache()
         # After-loop save
         torch.save(self.model.state_dict(), out_dir / 'ckpt' / f'ckpt_step{step}.pth')
+    
+    def write_config(self, out_dir):
+        with open(out_dir / 'config.json', 'w') as f:
+            config_dict = {
+                'model_spec': asdict(self.chatmodel.spec),  # model spec description
+                'model_sampling': asdict(self.chatmodel.sampling),  # model sampler description
+                'model_ckpt': asdict(self.chatmodel.ckpt),  # model checkpoint description
+                
+                'task_manifest': self.tasks.describe(),  # task manifest description
+                'grpo': asdict(self.training), # training configuration description
+            }
+            f.write(json.dumps(config_dict, default=str, indent=2))
 
 
 # sequence level _logprobs，takes logprobs: masks to only output tokens, and sums
