@@ -7,6 +7,7 @@ import json
 import math
 import random
 import time
+import tqdm
 
 from ..config import *
 from ..infer import ChatModel
@@ -59,8 +60,7 @@ class GRPOTrainer:
         save_interval = training.save_interval
         steps = training.steps or math.ceil(n_tasks / n_prompts_max)
         
-        ## setup
-        # stats recording
+        ##### Setup
         (out_dir / 'ckpt').mkdir(parents=True, exist_ok=True)
         # Task shuffling every epoch
         rng = random.Random(shuffle_seed)
@@ -72,15 +72,14 @@ class GRPOTrainer:
             optimizer = torch.optim.Adam(self.model.parameters(), lr=lr)
         else:
             raise ValueError("optim_name is unknown")
-        
-        # training loop
+        progress_bar = tqdm.tqdm(range(steps))
         task_idx = 0
         epoch = 0
         last_save = time.monotonic()  # use time-based checkpoint saving
         self.model.train()
         with (open(out_dir / 'rollouts.jsonl', 'a') as f_rollouts, 
             open(out_dir / 'metrics.jsonl', 'a') as f_metrics):
-            for step in range(steps):
+            for step in progress_bar:
                 # Check if this step begines a new epoch (note: always triggers on the first step)
                 if task_idx == 0:
                     epoch += 1
@@ -90,6 +89,7 @@ class GRPOTrainer:
                 ##### GRPO #####
                 
                 optimizer.zero_grad()
+                step_start = time.monotonic()
                 
                 # 1. Rollout on batch
                 task_indices = perm_task_indices[task_idx:min(n_tasks,task_idx+n_prompts_max)]
@@ -115,7 +115,12 @@ class GRPOTrainer:
                 advantages = ((rewards - rewards.mean(dim=1, keepdim=True))/(rewards.std(dim=1, keepdim=True)+eps)).detach()
                 
                 # 4. Microbatch the logprobs
-                stepstat = StepStats(step=step, epoch=epoch)
+                stepstat = StepStats(step=step, epoch=epoch, 
+                                     reward_mean=rewards.mean().item(),
+                                     len_mean=samples.T_out.mean().item(), 
+                                     frac_truncated=samples.finish_reasons.count('EXCEEDED MAX TOKENS')/B,
+                                     step_time=time.monotonic()-step_start,
+                                     frac_zero_std=(rewards.std(dim=1)==0).item())
                 for mb_idx in range(0, B, n_rollouts_microbatch):
                     mb_slice = slice(mb_idx,min(B, mb_idx+n_rollouts_microbatch))
                     mb_logp = seq_logprobs(
@@ -137,12 +142,14 @@ class GRPOTrainer:
                 ##### End of GRPO #####
                 #######################
                 
-                ##### Indexing
+                # Display
+                progress_bar.set_postfix(reward=f'{stepstat.reward_mean:.2f}', loss=f'{stepstat.loss:.3f}')
+                
                 # Roll task index forward
                 task_idx += n_prompts_max
                 if task_idx >= n_tasks: task_idx = 0
                 
-                ##### Rollouts & Stats & Checkpoints
+                # Rollouts & Stats & Checkpoints
                 for i in range(n_prompts):
                     task = self.tasks[task_indices[i]]
                     f_rollouts.write(json.dumps({
