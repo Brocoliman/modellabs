@@ -26,10 +26,16 @@ class Runner:
                 download=True)
     
     def run(self):
+        # Data records
+        out_dir = self.evaluate.out_dir
+        out_dir = out_dir / f"{time.strftime('%Y%m%d_%H%M%S')}_{self.tasks.bench_name}_{self.tasks.template_name}"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        
         num_tasks = len(self.tasks)
         num_correct = 0
         start_time = time.perf_counter()
-        with open(self.evaluate.out_path, 'w') as f:
+        
+        with open(out_dir / 'records.jsonl', 'a') as f:
             for i, task in enumerate(tqdm(self.tasks), start=1):
                 # Encode prompt
                 prompt = self.tasks.chat_prompt(task)

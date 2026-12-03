@@ -37,7 +37,7 @@ class EvalConfig:
     These are directly used by Runner
     """
     ckpt_path: Path
-    out_path: Path
+    out_dir: Path
     
     consistency_k: int = 1
     task_range: Iterable = None
@@ -87,7 +87,6 @@ class ModelSpec:
             f"For RoPE, d_head must be divisible by 2"
             
         self.group_size = self.n_heads // self.n_groups
-        
         self.dtype = torch.bfloat16 if self.dtype_name == 'bf16' else torch.float32
 
 
@@ -124,7 +123,7 @@ SAMPLER_QWEN06 = SamplingConfig()
 
 EVALUATOR_QWEN06 = EvalConfig(
     ckpt_path = HERE / "qwen3" / "hf-0.6B-base",
-    out_path = HERE / 'out' / 'records.jsonl'
+    out_dir = HERE / 'out' / 'eval'
 )
 
 GRPO = GRPOConfig(

@@ -56,8 +56,8 @@ class MMLUManifest(TaskManifest):
     query_key = 'question'
     answer_key = 'answer'
     
-    def __init__(self, split='dev', template=MMLU_TEMP_VANILLA):
-        super().__init__(split, template)
+    def __init__(self, split='dev', template=MMLU_TEMP_VANILLA, template_name='cot'):
+        super().__init__(split, template, template_name)
         assert self.template.find('{query}') != -1, 'Could not find {query} in prompt template'
         for i in range(0,4):
             assert self.template.find(f'{{choices[{i}]}}') != -1, f'Could not find {{choices[{i}]}} in prompt template'

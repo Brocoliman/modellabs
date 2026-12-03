@@ -42,8 +42,8 @@ class Math500Manifest(TaskManifest):
     query_key = 'problem'
     answer_key = 'answer'
     
-    def __init__(self, split='test', template=MATH500_TEMP_COT):
-        super().__init__(split, template)
+    def __init__(self, split='test', template=MATH500_TEMP_COT, template_name='cot'):
+        super().__init__(split, template, template_name)
         assert self.template.find('{query}') != -1, 'Could not find {query} in prompt template'
     
     def chat_prompt(self, task: Task) -> str:

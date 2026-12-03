@@ -18,7 +18,7 @@ parser.add_argument('--p', '--nucleus-top-p', type=float, default=SAMPLER_QWEN06
 parser.add_argument('--k', '--consistency-k', type=int, default=EVALUATOR_QWEN06.consistency_k)
 parser.add_argument("--task-range", nargs=2, type=int, default=EVALUATOR_QWEN06.task_range)
 parser.add_argument("--ckpt", '--ckpt-path', type=Path, default=EVALUATOR_QWEN06.ckpt_path)
-parser.add_argument("--output-dir", type=Path, default=EVALUATOR_QWEN06.out_path)
+parser.add_argument("--output-dir", type=Path, default=EVALUATOR_QWEN06.out_dir)
 args = parser.parse_args()
 
 
@@ -33,16 +33,10 @@ elif args.bench == 'mmlu':
 else:
     raise ValueError
 
-sampling = replace(SAMPLER_QWEN06, **{k: v for k, v in
-        dict(temperature=args.temp, nucleus_top_p=args.p,
-                max_new_tokens=args.max_tokens).items() if v is not None})
+sampling = replace(SAMPLER_QWEN06, temperature=args.temp, nucleus_top_p=args.p, max_new_tokens=args.max_tokens)
 chatmodel = ChatModel(SPEC_QWEN06, sampling, QWEN06_BASE)
 
-out_path = (f'reasoninglab/out/records_{args.bench}_{args.template}.jsonl') if args.output_dir is None else args.output_dir
-if out_path is not None: Path(out_path).parent.mkdir(parents=True, exist_ok=True)
-evaluate = replace(EVALUATOR_QWEN06, **{k: v for k, v in
-        dict(consistency_k=args.k, task_range=args.task_range,
-                out_path=out_path).items() if v is not None})
+evaluate = replace(EVALUATOR_QWEN06, consistency_k=args.k, task_range=args.task_range)
 
 runner = Runner(chatmodel, tasks=tasks, evaluate=evaluate, load_tasks=True)
 runner.run()

@@ -24,7 +24,7 @@ class TaskManifest:
     query_key: str
     answer_key: str
     
-    def __init__(self, split: str, template: str, ):
+    def __init__(self, split: str, template: str, template_name: str):
         # Ensure split is valid
         if split not in self.splits: raise ValueError(...)
         self.split = split
@@ -40,6 +40,7 @@ class TaskManifest:
         # Data fields
         self.tasks: list[Task] = list()
         self.template = template
+        self.template_name = template_name
         
         # Loaded flag contract
         self.loaded = False
