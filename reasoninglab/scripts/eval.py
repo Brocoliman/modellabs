@@ -44,7 +44,7 @@ evaluate = replace(EVALUATOR_QWEN06, **{k: v for k, v in
         dict(consistency_k=args.k, task_range=args.task_range,
                 out_path=out_path).items() if v is not None})
 
-runner = Runner(chatmodel, tasks=tasks, evaluate=evaluate)
+runner = Runner(chatmodel, tasks=tasks, evaluate=evaluate, load_tasks=True)
 runner.run()
 
 

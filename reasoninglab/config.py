@@ -77,7 +77,7 @@ class ModelSpec:
     d_linear: int
     d_head: int
     rope_base: float
-    dtype: torch.dtype
+    dtype_name: str
         
     def __post_init__(self):
         # Validate parameters
@@ -87,6 +87,8 @@ class ModelSpec:
             f"For RoPE, d_head must be divisible by 2"
             
         self.group_size = self.n_heads // self.n_groups
+        
+        self.dtype = torch.bfloat16 if self.dtype_name == 'bf16' else torch.float32
 
 
 # ===== Predefined configs
@@ -115,7 +117,7 @@ SPEC_QWEN06 = ModelSpec(
     d_linear = 3072,
     d_head = 128,
     rope_base = 1000000.,
-    dtype = torch.bfloat16
+    dtype_name = 'bf16'
 )
 
 SAMPLER_QWEN06 = SamplingConfig()
@@ -128,7 +130,7 @@ EVALUATOR_QWEN06 = EvalConfig(
 GRPO = GRPOConfig(
     out_dir = HERE / 'out' / 'grpo',
     n_rollouts = 8,
-    n_prompts_max = 1,
+    n_prompts_max = 2,
     n_rollouts_microbatch = 2,
     steps=50
 )
