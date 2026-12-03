@@ -125,24 +125,27 @@ class GRPOTrainer:
                                      reward_mean=rewards.mean().item(),
                                      len_mean=samples.T_out.float().mean().item(), 
                                      frac_truncated=samples.finish_reasons.count('EXCEEDED MAX TOKENS')/B,
-                                     frac_zero_std=(rewards.std(dim=1)==0).float().mean().item())
-                for mb_idx in range(0, B, n_rollouts_microbatch):
-                    mb_slice = slice(mb_idx,min(B, mb_idx+n_rollouts_microbatch))
-                    mb_logp = seq_logprobs(
-                        self.chatmodel.logprobs(samples.full_ids[mb_slice], 
-                                        samples.T_pad[mb_slice]), 
-                        samples.response_mask[mb_slice])
-                    # 5. Compute loss of microbatch
-                    mb_loss = -(advantages.reshape(-1)[mb_slice] * mb_logp).sum() / B
-                    mb_loss.backward()
-                    stepstat.pg_loss += mb_loss.item()  # stats
-                stepstat.loss = stepstat.pg_loss
-                
-                # Clip large gradient norms for training stability, and store it
-                stepstat.grad_norm = torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0).item()
-                
-                # 6. Update weights
-                optimizer.step()
+                                     frac_zero_std=(rewards.std(dim=1)==0).float().mean().item(),
+                                     mps_alloc_gb = torch.mps.current_allocated_memory() / 1e9,
+                                     mps_driver_gb = torch.mps.driver_allocated_memory() / 1e9)
+                if stepstat.frac_zero_std != 1:
+                    for mb_idx in range(0, B, n_rollouts_microbatch):
+                        mb_slice = slice(mb_idx,min(B, mb_idx+n_rollouts_microbatch))
+                        mb_logp = seq_logprobs(
+                            self.chatmodel.logprobs(samples.full_ids[mb_slice], 
+                                            samples.T_pad[mb_slice]), 
+                            samples.response_mask[mb_slice])
+                        # 5. Compute loss of microbatch
+                        mb_loss = -(advantages.reshape(-1)[mb_slice] * mb_logp).sum() / B
+                        mb_loss.backward()
+                        stepstat.pg_loss += mb_loss.item()  # stats
+                    stepstat.loss = stepstat.pg_loss
+                    
+                    # Clip large gradient norms for training stability, and store it
+                    stepstat.grad_norm = torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0).item()
+                    
+                    # 6. Update weights
+                    optimizer.step()
                 
                 # Measure step time here
                 stepstat.step_time = time.monotonic()-step_start

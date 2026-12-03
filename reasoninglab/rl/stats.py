@@ -19,3 +19,5 @@ class StepStats:
     frac_truncated: float = None
     step_time: float = None
     frac_zero_std: float = None
+    mps_alloc_gb: float = None
+    mps_driver_gb: float = None
