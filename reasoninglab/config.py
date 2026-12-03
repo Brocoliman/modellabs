@@ -127,7 +127,8 @@ EVALUATOR_QWEN06 = EvalConfig(
 
 GRPO = GRPOConfig(
     out_dir = HERE / 'out' / 'grpo',
-    n_rollouts = 2,
-    n_prompts_max = 2,
-    n_rollouts_microbatch = 4,
+    n_rollouts = 8,
+    n_prompts_max = 1,
+    n_rollouts_microbatch = 2,
+    steps=50
 )
