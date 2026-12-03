@@ -50,7 +50,7 @@ class CheckpointConfig:
     hf_name: str
     root_dir: Path
     tokenizer_dir: Path
-    local_weights_path: Path | None = None
+    local_weights_path: Path | None = None  # if set to none, it defaults to the checkpoint config root dir
     
     eos_token_id: int = None
     device_name: str = 'mps'
@@ -123,7 +123,7 @@ SPEC_QWEN06 = ModelSpec(
 SAMPLER_QWEN06 = SamplingConfig()
 
 EVALUATOR_QWEN06 = EvalConfig(
-    ckpt_path = HERE / "qwen3" / "hf-0.6B-base",
+    ckpt_path = None,
     out_dir = HERE / 'out' / 'eval'
 )
 

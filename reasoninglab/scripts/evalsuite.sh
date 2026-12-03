@@ -16,5 +16,10 @@ uv run -m reasoninglab.scripts.eval --bench mmlu  \
     --split dev --template vanilla --max-tokens 5000 --temp 0.3 --p 0.85 --task-range 0 10
 
 
+
+
+
 uv run -m reasoninglab.scripts.eval --bench math500  \
-    --template cot --max-tokens 5000 --temp 0.6 --p 0.85 --task-range 0 100 --ckpt 'reasoninglab/out/grpo/20261202_235600/ckpt/ckpt_step49.pth'
+    --template cot --max-tokens 2048 --temp 0.6 --p 0.85 --task-range 0 500
+uv run -m reasoninglab.scripts.eval --bench math500  \
+    --template cot --max-tokens 2048 --temp 0.6 --p 0.85 --task-range 0 500 --ckpt 'reasoninglab/out/grpo/20261202_235600/ckpt/ckpt_step49.pth'
