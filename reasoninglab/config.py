@@ -36,7 +36,8 @@ class EvalConfig:
     """Parameters for benchmark evaluation
     These are directly used by Runner
     """
-    rollout_path: Path
+    ckpt_path: Path
+    out_path: Path
     
     consistency_k: int = 1
     task_range: Iterable = None
@@ -119,4 +120,14 @@ SPEC_QWEN06 = ModelSpec(
 
 SAMPLER_QWEN06 = SamplingConfig()
 
-EVALUATOR_QWEN06 = EvalConfig()
+EVALUATOR_QWEN06 = EvalConfig(
+    ckpt_path = HERE / "qwen3" / "hf-0.6B-base",
+    out_path = HERE / 'out' / 'records.jsonl'
+)
+
+GRPO = GRPOConfig(
+    out_dir = HERE / 'out' / 'grpo',
+    n_rollouts = 2,
+    n_prompts_max = 2,
+    n_rollouts_microbatch = 4,
+)

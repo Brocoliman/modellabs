@@ -8,6 +8,7 @@ import math
 import random
 import time
 import tqdm
+import wandb
 
 from ..config import *
 from ..infer import ChatModel
@@ -61,7 +62,14 @@ class GRPOTrainer:
         steps = training.steps or math.ceil(n_tasks / n_prompts_max)
         
         ##### Setup
+        # Data records
+        out_dir = out_dir / time.strftime('%Y%m%d_%H%M%S')
         (out_dir / 'ckpt').mkdir(parents=True, exist_ok=True)
+        progress_bar = tqdm.tqdm(range(steps))
+        last_save = time.monotonic()  # use time-based checkpoint saving
+        # Wandb just copies the metrics file
+        run = wandb.init(project='modellabs-grpo', config=asdict(training), dir=out_dir, mode='online')
+        
         # Task shuffling every epoch
         rng = random.Random(shuffle_seed)
         perm_task_indices = [i for i in range(n_tasks)]  
@@ -72,10 +80,8 @@ class GRPOTrainer:
             optimizer = torch.optim.Adam(self.model.parameters(), lr=lr)
         else:
             raise ValueError("optim_name is unknown")
-        progress_bar = tqdm.tqdm(range(steps))
         task_idx = 0
         epoch = 0
-        last_save = time.monotonic()  # use time-based checkpoint saving
         self.model.train()
         with (open(out_dir / 'rollouts.jsonl', 'a') as f_rollouts, 
             open(out_dir / 'metrics.jsonl', 'a') as f_metrics):
@@ -117,10 +123,9 @@ class GRPOTrainer:
                 # 4. Microbatch the logprobs
                 stepstat = StepStats(step=step, epoch=epoch, 
                                      reward_mean=rewards.mean().item(),
-                                     len_mean=samples.T_out.mean().item(), 
+                                     len_mean=samples.T_out.float().mean().item(), 
                                      frac_truncated=samples.finish_reasons.count('EXCEEDED MAX TOKENS')/B,
-                                     step_time=time.monotonic()-step_start,
-                                     frac_zero_std=(rewards.std(dim=1)==0).item())
+                                     frac_zero_std=(rewards.std(dim=1)==0).float().mean().item())
                 for mb_idx in range(0, B, n_rollouts_microbatch):
                     mb_slice = slice(mb_idx,min(B, mb_idx+n_rollouts_microbatch))
                     mb_logp = seq_logprobs(
@@ -138,6 +143,9 @@ class GRPOTrainer:
                 
                 # 6. Update weights
                 optimizer.step()
+                
+                # Measure step time here
+                stepstat.step_time = time.monotonic()-step_start
                 
                 ##### End of GRPO #####
                 #######################
@@ -163,20 +171,13 @@ class GRPOTrainer:
                         'samples': [asdict(sample) for sample in graded_samples[i*n_rollouts:(i+1)*n_rollouts]]
                          }) + '\n')
                 f_metrics.write(json.dumps(asdict(stepstat)) + '\n')
+                wandb.log(asdict(stepstat), step=step)
                 
                 if time.monotonic() - last_save > save_interval:
                     last_save = time.monotonic()
                     torch.save(self.model.state_dict(), out_dir / 'ckpt' / f'ckpt_step{step}.pth')
         # After-loop save
         torch.save(self.model.state_dict(), out_dir / 'ckpt' / f'ckpt_step{step}.pth')
-    
-
-"""
-in addition to what is in grpo.ipynb, add
-- include task slice and step information in StepStats
-- create container class, RunStats, that handles saving
-- handle periodic evals & checkpoint saving
-"""   
 
 
 # sequence level _logprobs，takes logprobs: masks to only output tokens, and sums
