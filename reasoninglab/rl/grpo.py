@@ -54,7 +54,7 @@ class GRPOTrainer:
         n_rollouts = training.n_rollouts
         n_prompts_max = training.n_prompts_max
         n_rollouts_microbatch = training.n_rollouts_microbatch
-        shuffle_seed = training.shuffle_seed
+        seed = training.seed
         eps = training.eps
         lr = training.lr
         optim_name = training.optim_name
@@ -72,8 +72,11 @@ class GRPOTrainer:
         # Wandb just copies the metrics file
         run = wandb.init(project='modellabs-grpo', config=config_dict, dir=out_dir, mode='online')
         
+        # Sampling
+        torch.manual_seed(seed)
+        
         # Task shuffling every epoch
-        rng = random.Random(shuffle_seed)
+        rng = random.Random(seed)
         perm_task_indices = [i for i in range(n_tasks)]  
         # Optimizer
         if optim_name == 'adamw':

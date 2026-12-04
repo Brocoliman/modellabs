@@ -19,6 +19,7 @@ parser.add_argument('--k', '--consistency-k', type=int, default=EVALUATOR_QWEN06
 parser.add_argument("--task-range", nargs=2, type=int, default=EVALUATOR_QWEN06.task_range)
 parser.add_argument("--ckpt", '--ckpt-path', type=Path, default=EVALUATOR_QWEN06.ckpt_path)
 parser.add_argument("--output-dir", type=Path, default=EVALUATOR_QWEN06.out_dir)
+parser.add_argument("--seed", type=int, default=EVALUATOR_QWEN06.seed)
 args = parser.parse_args()
 
 
@@ -37,7 +38,7 @@ sampling = replace(SAMPLER_QWEN06, temperature=args.temp, nucleus_top_p=args.p, 
 ckpt = replace(QWEN06_BASE, local_weights_path=args.ckpt)
 chatmodel = ChatModel(SPEC_QWEN06, sampling, ckpt)
 
-evaluate = replace(EVALUATOR_QWEN06, consistency_k=args.k, task_range=args.task_range)
+evaluate = replace(EVALUATOR_QWEN06, seed=args.seed, consistency_k=args.k, task_range=args.task_range)
 
 runner = Runner(chatmodel, tasks=tasks, evaluate=evaluate, load_tasks=True)
 runner.run()

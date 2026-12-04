@@ -21,9 +21,9 @@ class GRPOConfig:
     n_rollouts: int
     n_prompts_max: int
     n_rollouts_microbatch: int
-    shuffle_seed: int = 0
+    seed: int  # used for both task shuffling and sampling
     eps: float = 1e-4
-    lr: float = 1e-5  # note: this *may* have some issues with bf16
+    lr: float = 1e-6
     optim_name: str = 'adamw'
     save_interval: float = 1800.
     steps: int = None
@@ -41,6 +41,7 @@ class EvalConfig:
     ckpt_path: Path
     out_dir: Path
     
+    seed: int  # sampling
     consistency_k: int = 1
     task_range: Iterable = None
     dtype_name: str = 'bf16'
@@ -130,7 +131,8 @@ SAMPLER_QWEN06 = SamplingConfig()
 
 EVALUATOR_QWEN06 = EvalConfig(
     ckpt_path = None,
-    out_dir = HERE / 'out' / 'eval'
+    out_dir = HERE / 'out' / 'eval',
+    seed = 0
 )
 
 GRPO = GRPOConfig(
@@ -138,6 +140,7 @@ GRPO = GRPOConfig(
     n_rollouts = 8,
     n_prompts_max = 2,
     n_rollouts_microbatch = 1,
-    steps=50,
-    dtype_name='bf16'
+    seed = 0,
+    steps = 50,
+    dtype_name = 'bf16'
 )

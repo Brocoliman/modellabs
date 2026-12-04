@@ -30,8 +30,12 @@ class Runner:
         # Eval parameters
         evaluate = evaluate or self.evaluate
         out_dir = evaluate.out_dir
+        seed = evaluate.seed
         consistency_k = evaluate.consistency_k
         dtype = evaluate.dtype
+        
+        # Sampling
+        torch.manual_seed(seed)
         
         # Data records
         out_dir = out_dir / f"{time.strftime('%Y%m%d_%H%M%S')}_{self.tasks.bench_name}_{self.tasks.template_name}"
@@ -60,7 +64,7 @@ class Runner:
                     'task_id': str(task.id),
                     'problem': task.query,
                     'correct_answer': task.answer,
-                    'samples': graded_samples,
+                    'samples': [asdict(s) for s in graded_samples],
                     'final_answer': final_sample.extracted, 
                     'score': final_sample.score,
                     'feedback': final_sample.feedback
