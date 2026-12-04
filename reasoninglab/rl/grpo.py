@@ -187,7 +187,7 @@ class GRPOTrainer:
                 if time.monotonic() - last_save > save_interval:
                     last_save = time.monotonic()
                     torch.save(self.model.state_dict(), out_dir / 'ckpt' / f'ckpt_step{step}.pth')
-                
+
                 # Release MPS cache
                 torch.mps.empty_cache()
         # After-loop save
