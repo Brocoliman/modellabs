@@ -171,8 +171,8 @@ class GQA(nn.Module):
         V = V.view(B, T, self.n_groups, self.d_head).permute(0, 2, 1, 3)
         
         # QK Norm
-        Q = self.qnorm(Q)
-        K = self.knorm(K)
+        Q = self.qnorm(Q.float())
+        K = self.knorm(K.float())
         
         # RoPE
         t_idx = torch.arange(T, dtype=torch.long, device=x.device)[None, :]  # (1, T)
