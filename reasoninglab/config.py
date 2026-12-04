@@ -25,7 +25,7 @@ class GRPOConfig:
     eps: float = 1e-4
     lr: float = 1e-6
     optim_name: str = 'adamw'
-    save_interval: float = 1800.
+    save_interval: int = 50.
     steps: int = None
     dtype_name: str = 'bf16'
     
@@ -141,6 +141,6 @@ GRPO = GRPOConfig(
     n_prompts_max = 2,
     n_rollouts_microbatch = 1,
     seed = 0,
-    steps = 50,
+    steps = 150,
     dtype_name = 'bf16'
 )

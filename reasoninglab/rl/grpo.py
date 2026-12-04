@@ -68,7 +68,6 @@ class GRPOTrainer:
         (out_dir / 'ckpt').mkdir(parents=True, exist_ok=True)
         config_dict = self.write_config(out_dir, training=training)
         progress_bar = tqdm.tqdm(range(steps))
-        last_save = time.monotonic()  # use time-based checkpoint saving
         # Wandb just copies the metrics file
         run = wandb.init(project='modellabs-grpo', config=config_dict, dir=out_dir, mode='online')
         
@@ -187,8 +186,7 @@ class GRPOTrainer:
                 f_metrics.write(json.dumps(asdict(stepstat)) + '\n')
                 wandb.log(asdict(stepstat), step=step)
                 
-                if time.monotonic() - last_save > save_interval:
-                    last_save = time.monotonic()
+                if step > 0 and step % save_interval == 0:
                     torch.save(self.model.state_dict(), out_dir / 'ckpt' / f'ckpt_step{step}.pth')
 
                 # Release MPS cache
