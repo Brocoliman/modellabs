@@ -101,7 +101,8 @@ class Runner:
                 if answer_counts[extracted] > answer_counts.get(final_answer, 0):
                     final_answer = extracted
             sample = GradedSample(output=output, finish_reason=finish_reason, extracted=extracted)
-        
+            graded_samples.append(sample)
+
         # Then grade each
         for sample in graded_samples: 
             sample.score, sample.feedback = self.tasks.grade_answer(sample.extracted, task)
