@@ -40,15 +40,16 @@ class SampleBatch:
             B = prompts * repeats
         T: int
             T = T_left + T_right, where T_right includes total output and EOS length
+        T_right: int
         T_pad: (B, )
             number of padding tokens per row
             satisfies T_pad + T_in = T_left
         output_ids: (B, T_right)
             Includes all EOS
-        response_mask: (B, T-1)
+        response_mask: (B, T_right)
             Must be applied onto full_ids, the full sequence, via seq_logprobs
             Will mask-in output tokens, including the first EOS
-            entry t represents the inclusion/exclusion of token t+1
+            entry j represents the inclusion/exclusion of token j
         
     """
     def __init__(self, *, full_ids: torch.Tensor, T_in: torch.Tensor, T_out: torch.Tensor, T_left: int,
@@ -69,15 +70,16 @@ class SampleBatch:
         
         # Explicit padding data
         self.T_pad = self.T_left - self.T_in
+        self.T_right = self.T - self.T_left
         
         # Extract output_ids
         self.output_ids = self.full_ids[:, self.T_left:] 
         
         # Response mask - only tag output tokens including EOS
-        self.response_mask = torch.zeros([self.B, self.T-1], device=self.full_ids.device)  # (B, T-1)
-        t_idx = torch.arange(self.T-1, device=self.full_ids.device)[None, :]  # (1, T)
-        ends = (T_left - 1 + T_out)[:, None]  # (B, 1)
-        self.response_mask[(t_idx >= T_left-1) & (t_idx < ends)] = 1
+        self.response_mask = torch.zeros([self.B, self.T_right], device=self.full_ids.device)  # (B, T_right)
+        t_idx = torch.arange(self.T_right, device=self.full_ids.device)[None, :]  # (1, T_right)
+        ends = T_out[:, None]  # (B, 1)
+        self.response_mask[t_idx < ends] = 1
     
     def decode_all(self) -> list[str]:
         return self._decode(self.full_ids, self.T_left - self.T_in, self.T_left + self.T_out)
@@ -315,24 +317,14 @@ class ChatModel:
         return finish_reason
     
     # token ids -> conditional probability of next token
-    # (B, T) -> (B, T-1)
-    def logprobs(self, token_ids: torch.Tensor, T_pad: torch.Tensor) -> torch.Tensor:
+    # (B, T) -> (B, T_right)
+    def logprobs(self, token_ids: torch.Tensor, T_pad: torch.Tensor, T_left: int) -> torch.Tensor:
         logits, _, _ = self.model(token_ids, T_pad=T_pad, use_cache=False)  # (B, T, V)
-        logprobs = torch.log_softmax(logits.float(), dim=-1)[:, :-1]  # (B, T-1, V); need fp32
-        posterior_ids = token_ids[:, 1:]  # (B, T-1)
         
-        # The intuition
-        # match at each batch & token, posterior_ids[b][t] is the index to get
-        # for which v in logprobs[b][t][v]
-        # logprobs: (B, T-1, V)
-        # posterior_ids: (B, T-1) -> (B, T-1, 1)
-        token_logprobs = logprobs.gather(dim=-1, index=posterior_ids.unsqueeze(-1)).squeeze(-1)
-        # # Same as below
-        # token_logprobs = torch.empty([B, T-1])
-        # for b in range(B):
-        #     for t in range(T-1): 
-        #         condprobs[b, t] = logprobs[b, t, posterior_ids[b, t]]
-        
+        # start & end one ahead, since you calculate posterior probs
+        logits = logits[:, T_left-1:-1].float()  # (B, T_right, V) 
+        posterior_ids = token_ids[:, T_left:].unsqueeze(-1)  # (B, T_right, 1)
+        token_logprobs = torch.log_softmax(logits, dim=-1).gather(-1, posterior_ids).squeeze(-1)  # (B, T_right)
         return token_logprobs
 
     # Find the nucleus and sample from it instead of using only multinomial

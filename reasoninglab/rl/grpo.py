@@ -141,7 +141,7 @@ class GRPOTrainer:
                         with amp:
                             mb_logp = seq_logprobs(
                                 self.chatmodel.logprobs(samples.full_ids[mb_slice], 
-                                                samples.T_pad[mb_slice]), 
+                                                samples.T_pad[mb_slice], samples.T_left), 
                                 samples.response_mask[mb_slice])
                         # 5. Compute loss of microbatch
                         mb_loss = -(advantages.reshape(-1)[mb_slice] * mb_logp).sum() / B
@@ -208,7 +208,7 @@ class GRPOTrainer:
 
 
 # sequence level _logprobs，takes logprobs: masks to only output tokens, and sums
-# (B, T-1), (B, ) -> (B, )
+# (B, T_right), (B, T_right) -> (B, )
 def seq_logprobs(logprobs: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
     return torch.sum(mask*logprobs, dim=1)
 
