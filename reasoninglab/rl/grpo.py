@@ -60,16 +60,17 @@ class GRPOTrainer:
         optim_name = training.optim_name
         save_interval = training.save_interval
         steps = training.steps or math.ceil(n_tasks / n_prompts_max)
+        dtype = training.dtype
         
         ##### Setup
         # Data records
         out_dir = out_dir / time.strftime('%Y%m%d_%H%M%S')
         (out_dir / 'ckpt').mkdir(parents=True, exist_ok=True)
-        self.write_config(out_dir)
+        config_dict = self.write_config(out_dir, training=training)
         progress_bar = tqdm.tqdm(range(steps))
         last_save = time.monotonic()  # use time-based checkpoint saving
         # Wandb just copies the metrics file
-        run = wandb.init(project='modellabs-grpo', config=asdict(training), dir=out_dir, mode='online')
+        run = wandb.init(project='modellabs-grpo', config=config_dict, dir=out_dir, mode='online')
         
         # Task shuffling every epoch
         rng = random.Random(shuffle_seed)
@@ -81,6 +82,11 @@ class GRPOTrainer:
             optimizer = torch.optim.Adam(self.model.parameters(), lr=lr)
         else:
             raise ValueError("optim_name is unknown")
+        
+        # Mixed precision
+        amp = torch.autocast(device_type='mps', dtype=dtype, enabled=dtype != torch.float32)
+        
+        ##### Training loop
         task_idx = 0
         epoch = 0
         self.model.train()
@@ -103,7 +109,7 @@ class GRPOTrainer:
                 task_batch = [self.tasks[i] for i in task_indices]
                 n_prompts = len(task_batch) 
                 input_ids = [self.chatmodel.tokenizer.encode(self.tasks.chat_prompt(task)) for task in task_batch]
-                samples = self.chatmodel.samples(input_ids, repeats=n_rollouts)
+                with amp: samples = self.chatmodel.samples(input_ids, repeats=n_rollouts)
                 
                 # 2. Calculate scores
                 B = n_prompts * n_rollouts
@@ -132,10 +138,11 @@ class GRPOTrainer:
                 if stepstat.frac_zero_std != 1:
                     for mb_idx in range(0, B, n_rollouts_microbatch):
                         mb_slice = slice(mb_idx,min(B, mb_idx+n_rollouts_microbatch))
-                        mb_logp = seq_logprobs(
-                            self.chatmodel.logprobs(samples.full_ids[mb_slice], 
-                                            samples.T_pad[mb_slice]), 
-                            samples.response_mask[mb_slice])
+                        with amp:
+                            mb_logp = seq_logprobs(
+                                self.chatmodel.logprobs(samples.full_ids[mb_slice], 
+                                                samples.T_pad[mb_slice]), 
+                                samples.response_mask[mb_slice])
                         # 5. Compute loss of microbatch
                         mb_loss = -(advantages.reshape(-1)[mb_slice] * mb_logp).sum() / B
                         mb_loss.backward()
@@ -186,7 +193,7 @@ class GRPOTrainer:
         # After-loop save
         torch.save(self.model.state_dict(), out_dir / 'ckpt' / f'ckpt_step{step}.pth')
     
-    def write_config(self, out_dir):
+    def write_config(self, out_dir, training):
         with open(out_dir / 'config.json', 'w') as f:
             config_dict = {
                 'model_spec': asdict(self.chatmodel.spec),  # model spec description
@@ -194,9 +201,10 @@ class GRPOTrainer:
                 'model_ckpt': asdict(self.chatmodel.ckpt),  # model checkpoint description
                 
                 'task_manifest': self.tasks.describe(),  # task manifest description
-                'grpo': asdict(self.training), # training configuration description
+                'grpo': asdict(training), # training configuration description
             }
             f.write(json.dumps(config_dict, default=str, indent=2))
+        return config_dict
 
 
 # sequence level _logprobs，takes logprobs: masks to only output tokens, and sums

@@ -26,12 +26,17 @@ class Runner:
                 indices=range(*self.evaluate.task_range) if self.evaluate.task_range else None, 
                 download=True)
     
-    def run(self):
+    def run(self, evaluate: EvalConfig | None = None):
+        # Eval parameters
+        evaluate = evaluate or self.evaluate
+        out_dir = evaluate.out_dir
+        consistency_k = evaluate.consistency_k
+        dtype = evaluate.dtype
+        
         # Data records
-        out_dir = self.evaluate.out_dir
         out_dir = out_dir / f"{time.strftime('%Y%m%d_%H%M%S')}_{self.tasks.bench_name}_{self.tasks.template_name}"
         out_dir.mkdir(parents=True, exist_ok=True)
-        self.write_config(out_dir)
+        self.write_config(out_dir, evaluate)
         
         num_tasks = len(self.tasks)
         num_correct = 0
@@ -43,7 +48,8 @@ class Runner:
                 prompt = self.tasks.chat_prompt(task)
                 input_ids = [self.chatmodel.tokenizer.encode(prompt)]
                 # Pass in prompt and get output
-                output_sample = self.chatmodel.samples(input_ids, repeats=self.evaluate.consistency_k)
+                with torch.autocast(device_type='mps', dtype=dtype, enabled=dtype != torch.float32):
+                    output_sample = self.chatmodel.samples(input_ids, repeats=consistency_k)
                 outputs = output_sample.decode_output()
                 # Grade output
                 graded_samples, final_sample = self.grade(task, outputs, output_sample.finish_reasons)
@@ -67,7 +73,7 @@ class Runner:
         accuracy = num_correct/num_tasks*100
         print(f"Accuracy: {num_correct}/{num_tasks} = {accuracy:.1f}%")
     
-    def write_config(self, out_dir):
+    def write_config(self, out_dir, evaluate):
         with open(out_dir / 'config.json', 'w') as f:
             config_dict = {
                 'model_spec': asdict(self.chatmodel.spec),  # model spec description
@@ -75,9 +81,10 @@ class Runner:
                 'model_ckpt': asdict(self.chatmodel.ckpt),  # model checkpoint description
                 
                 'task_manifest': self.tasks.describe(),  # task manifest description
-                'eval': asdict(self.evaluate), # eval configuration description
+                'eval': asdict(evaluate), # eval configuration description
             }
             f.write(json.dumps(config_dict, default=str, indent=2))
+        return config_dict
 
     def grade(self, task, outputs: list[str], finish_reasons: list[str]) -> tuple[list[GradedSample], GradedSample]:
         # Note: a lot of the plumbing here is just to handle k-sampling 

@@ -27,9 +27,11 @@ class GRPOConfig:
     optim_name: str = 'adamw'
     save_interval: float = 1800.
     steps: int = None
+    dtype_name: str = 'bf16'
     
     def __post_init__(self):
         assert self.n_rollouts >= 2, "Group size must be at least 2 for GRPO"
+        self.dtype = torch.bfloat16 if self.dtype_name == 'bf16' else torch.float32
 
 @dataclass
 class EvalConfig:
@@ -41,6 +43,10 @@ class EvalConfig:
     
     consistency_k: int = 1
     task_range: Iterable = None
+    dtype_name: str = 'bf16'
+    
+    def __post_init__(self):
+        self.dtype = torch.bfloat16 if self.dtype_name == 'bf16' else torch.float32
 
 @dataclass
 class CheckpointConfig:
@@ -78,7 +84,7 @@ class ModelSpec:
     d_linear: int
     d_head: int
     rope_base: float
-    dtype_name: str
+    dtype_name: str = 'float32'
         
     def __post_init__(self):
         # Validate parameters
@@ -117,7 +123,7 @@ SPEC_QWEN06 = ModelSpec(
     d_linear = 3072,
     d_head = 128,
     rope_base = 1000000.,
-    dtype_name = 'bf16'
+    dtype_name = 'float32'
 )
 
 SAMPLER_QWEN06 = SamplingConfig()
@@ -132,5 +138,6 @@ GRPO = GRPOConfig(
     n_rollouts = 8,
     n_prompts_max = 2,
     n_rollouts_microbatch = 2,
-    steps=50
+    steps=50,
+    dtype_name='bf16'
 )

@@ -56,14 +56,18 @@ class Qwen3(nn.Module):
             K/V_cache: (n_layers, B, n_groups, T_max, d_head)
                 updated in place with new K/V
         """
+        # Precisions
+        dev = token_ids.device.type
+        cache_dtype = torch.get_autocast_dtype(dev) if torch.is_autocast_enabled(dev) else self.spec.dtype
+        
         # Embed
         x = self.embedding(token_ids)  # (B, T, d_model)
         B, T, _ = x.shape
         
         # Need updated cache; if not use cache, then keep it passed as None
         # (n_layers, B, n_groups, T_max, d_head)
-        if K_cache is None and use_cache: K_cache = torch.empty([self.n_layers, B, self.n_groups, T_max,self.d_head], dtype=self.spec.dtype, device=x.device)
-        if V_cache is None and use_cache: V_cache = torch.empty([self.n_layers, B, self.n_groups, T_max,self.d_head], dtype=self.spec.dtype, device=x.device)
+        if K_cache is None and use_cache: K_cache = torch.empty([self.n_layers, B, self.n_groups, T_max,self.d_head], dtype=cache_dtype, device=x.device)
+        if V_cache is None and use_cache: V_cache = torch.empty([self.n_layers, B, self.n_groups, T_max,self.d_head], dtype=cache_dtype, device=x.device)
         
         # Generate mask of (B, 1, T, T_cached+T)
         # For explanation, please see /reasoninglab/learning_demos/masks.ipynb 
