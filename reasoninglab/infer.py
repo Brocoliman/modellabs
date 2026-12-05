@@ -268,14 +268,18 @@ class ChatModel:
             
             # cache off
             if prefill and not cached:
-                out, K_cache, V_cache = self.model(token_ids, use_cache=False, T_pad=T_pad)
+                out, K_cache, V_cache = self.model(
+                    token_ids, use_cache=False, T_pad=T_pad, T_logits_from=-1
+                )
             
             # cache on, prefill
             elif prefill and cached:  
                 # token_ids:    (B, T, V)
                 # out:          (B, T, V)
                 # caches:       (n_layers, B, n_groups, T_max, d_head)
-                out, K_cache, V_cache = self.model(token_ids, T_max=T_max, T_pad=T_pad)
+                out, K_cache, V_cache = self.model(
+                    token_ids, T_max=T_max, T_pad=T_pad, T_logits_from=-1
+                )
                 prefill = False
             
             # cache on, decode
@@ -319,10 +323,11 @@ class ChatModel:
     # token ids -> conditional probability of next token
     # (B, T) -> (B, T_right)
     def logprobs(self, token_ids: torch.Tensor, T_pad: torch.Tensor, T_left: int) -> torch.Tensor:
-        logits, _, _ = self.model(token_ids, T_pad=T_pad, use_cache=False)  # (B, T, V)
+        logits, _, _ = self.model(  # (B, T_right+1, V)
+            token_ids, use_cache=False, T_pad=T_pad, T_logits_from=T_left-1)
         
         # start & end one ahead, since you calculate posterior probs
-        logits = logits[:, T_left-1:-1].float()  # (B, T_right, V) 
+        logits = logits[:, :-1].float()  # (B, T_right, V) 
         posterior_ids = token_ids[:, T_left:].unsqueeze(-1)  # (B, T_right, 1)
         token_logprobs = torch.log_softmax(logits, dim=-1).gather(-1, posterior_ids).squeeze(-1)  # (B, T_right)
         return token_logprobs

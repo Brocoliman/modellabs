@@ -135,7 +135,7 @@ SAMPLER_QWEN06 = SamplingConfig()
 EVALUATOR_QWEN06 = EvalConfig(
     ckpt_path = None,
     out_dir = HERE / 'out' / 'eval',
-    n_prompts_max = 16,
+    n_prompts_max = 24,
     seed = 0
 )
 

@@ -34,7 +34,9 @@ class Qwen3(nn.Module):
         self.register_buffer("rope_sin", torch.sin(angles), persistent=False)
     
     ##### Layer 0: architecture-level
-    def forward(self, token_ids, *, use_cache: bool = True, T_pad = None, T_max: int = None, T_cached: int = 0, K_cache = None, V_cache = None): # (B, T) -> (B, T)
+    def forward(self, token_ids, *, use_cache: bool = True, T_pad = None, 
+                T_max: int = None, T_cached: int = 0, T_logits_from: int = 0,
+                K_cache = None, V_cache = None): # (B, T) -> (B, T-T_logits_from)
         """Forward propagation of Qwen3 architecture
                 
         Requires:
@@ -48,6 +50,8 @@ class Qwen3(nn.Module):
                 more specifically, T_out_max; used for allocating fixed size cache
             T_cached: int
                 how many tokens are in the KV cache right now; used as right pointer for KV cache slice
+            T_logits_from: int
+                only return logits from token index T_logits_from onwards
             K/V_cache: (n_layers, B, n_groups, T_max, d_head)
                 the cache is updated in place by GQA.forward(), new K/V are added onto [:, :, token indices, embeddings] 
     
@@ -89,6 +93,7 @@ class Qwen3(nn.Module):
                     mask=mask, T_pad=T_pad, T_cached=T_cached, K_cache=K_cache[i], V_cache=V_cache[i])
             else:
                 x = block(x, rope_cos=self.rope_cos, rope_sin=self.rope_sin, mask=mask, T_pad=T_pad)
+        x = x[:, T_logits_from:] # (B, T-T_logits_from = usually T_right, d_model)
         x = self.norm(x) 
         logits = self.unembedding(x) # (B, T, V)
         return logits, K_cache, V_cache
