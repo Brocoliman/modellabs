@@ -42,10 +42,9 @@ class GRPOTrainer:
         self.tasks = tasks
         self.training = training
         self.runner = runner
-        
-        assert self.tasks.loaded
     
     def train(self, training: GRPOConfig | None = None):
+        assert self.tasks.loaded
         n_tasks = len(self.tasks)  # remember that this only includes the tasks that were loaded from the entire manifest
         
         # training parameters

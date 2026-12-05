@@ -21,6 +21,7 @@ class GRPOConfig:
     n_rollouts: int
     n_prompts_max: int
     n_rollouts_microbatch: int
+    
     seed: int  # used for both task shuffling and sampling
     eps: float = 1e-4
     lr: float = 1e-6
@@ -40,6 +41,8 @@ class EvalConfig:
     """
     ckpt_path: Path
     out_dir: Path
+    
+    n_prompts_max: int 
     
     seed: int  # sampling
     consistency_k: int = 1
@@ -132,6 +135,7 @@ SAMPLER_QWEN06 = SamplingConfig()
 EVALUATOR_QWEN06 = EvalConfig(
     ckpt_path = None,
     out_dir = HERE / 'out' / 'eval',
+    n_prompts_max = 16,
     seed = 0
 )
 

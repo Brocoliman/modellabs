@@ -2,8 +2,9 @@ import torch
 import torch.nn as nn
 
 from dataclasses import asdict
-import time
 import json
+import math
+import time
 from tqdm import tqdm
 
 from ..config import *
@@ -27,9 +28,13 @@ class Runner:
                 download=True)
     
     def run(self, evaluate: EvalConfig | None = None):
+        assert self.tasks.loaded
+        n_tasks = len(self.tasks)
+        
         # Eval parameters
         evaluate = evaluate or self.evaluate
         out_dir = evaluate.out_dir
+        n_prompts_max = evaluate.n_prompts_max
         seed = evaluate.seed
         consistency_k = evaluate.consistency_k
         dtype = evaluate.dtype
@@ -42,40 +47,56 @@ class Runner:
         out_dir.mkdir(parents=True, exist_ok=True)
         self.write_config(out_dir, evaluate)
         
-        num_tasks = len(self.tasks)
+        # Progress bar
         num_correct = 0
-        start_time = time.perf_counter()
+        steps = math.ceil(n_tasks / n_prompts_max) # unlike training, we are given list of tasks & batch num prompts instead of num steps
+        progress_bar = tqdm(range(steps))
         
+        # Mixed precision
+        amp = torch.autocast(device_type='mps', dtype=dtype, enabled=dtype != torch.float32)
+        
+        ##### Eval loop
         with open(out_dir / 'records.jsonl', 'a') as f:
-            for i, task in enumerate(tqdm(self.tasks), start=1):
-                # Encode prompt
-                prompt = self.tasks.chat_prompt(task)
-                input_ids = [self.chatmodel.tokenizer.encode(prompt)]
-                # Pass in prompt and get output
-                with torch.autocast(device_type='mps', dtype=dtype, enabled=dtype != torch.float32):
-                    output_sample = self.chatmodel.samples(input_ids, repeats=consistency_k)
-                outputs = output_sample.decode_output()
-                # Grade output
-                graded_samples, final_sample = self.grade(task, outputs, output_sample.finish_reasons)
-                num_correct += final_sample.score
+            for step in progress_bar:
+                step_start = time.perf_counter()
+                # 1. Rollout on batch
+                task_idx = step * n_prompts_max
+                task_batch = self.tasks[task_idx:min(n_tasks,task_idx+n_prompts_max)]
+                n_prompts = len(task_batch) 
+                input_ids = [self.chatmodel.tokenizer.encode(self.tasks.chat_prompt(task)) for task in task_batch]
+                with amp: samples = self.chatmodel.samples(input_ids, repeats=consistency_k)  # (P*G, ...)
                 
-                # Record results
-                record = {
-                    'task_id': str(task.id),
-                    'problem': task.query,
-                    'correct_answer': task.answer,
-                    'samples': [asdict(s) for s in graded_samples],
-                    'final_answer': final_sample.extracted, 
-                    'score': final_sample.score,
-                    'feedback': final_sample.feedback
-                }
-                f.write(json.dumps(record, ensure_ascii=False) + '\n')
+                # 2. Grade
+                B = n_prompts * consistency_k
+                outputs = samples.decode_output()
+                all_graded_samples = []
+                final_samples = []
+                for i_prompt in range(n_prompts):
+                    batch_slice = slice(i_prompt*consistency_k,(i_prompt+1)*consistency_k)
+                    graded_samples, final_sample = self.grade(
+                        task_batch[i_prompt], outputs[batch_slice], samples.finish_reasons[batch_slice])
+                    all_graded_samples.append(graded_samples)
+                    final_samples.append(final_sample)
+                num_correct += sum(final_sample.score for final_sample in final_samples)
                 
-                if i % 10 == 0:
-                    elapsed = time.perf_counter() - start_time
-                    tqdm.write(f"Progress: {i}/{num_tasks} |  Correct: {num_correct} | Elapsed: {elapsed:0.3f}")
-        accuracy = num_correct/num_tasks*100
-        print(f"Accuracy: {num_correct}/{num_tasks} = {accuracy:.1f}%")
+                # 3. Record results
+                for i_prompt in range(n_prompts):
+                    task = task_batch[i_prompt]
+                    record = {
+                        'task_id': str(task.id),
+                        'problem': task.query,
+                        'correct_answer': task.answer,
+                        'samples': [asdict(s) for s in all_graded_samples[i_prompt]],
+                        'final_answer': final_samples[i_prompt].extracted, 
+                        'score': final_samples[i_prompt].score,
+                        'feedback': final_samples[i_prompt].feedback
+                    }
+                    f.write(json.dumps(record, ensure_ascii=False) + '\n')
+                
+                progress_bar.set_postfix(progress=f'{task_idx + n_prompts}/{n_tasks}', correct=f'{num_correct}', elapsed=f'{(time.perf_counter() - step_start):.3f}')
+        
+        accuracy = num_correct/n_tasks*100
+        print(f"Accuracy: {num_correct}/{n_tasks} = {accuracy:.1f}%")
     
     def write_config(self, out_dir, evaluate):
         with open(out_dir / 'config.json', 'w') as f:
@@ -98,7 +119,7 @@ class Runner:
         final_answer: str = None
         
         # Find max answer first
-        for i, (output, finish_reason) in enumerate(zip(outputs, finish_reasons)):
+        for output, finish_reason in zip(outputs, finish_reasons):
             extracted = self.tasks.extract_normalized_answer(output)
             if extracted != '':  # exclude answers that are likely not valid from the vote 
                 answer_counts[extracted] = answer_counts.get(extracted, 0) + 1
