@@ -196,8 +196,8 @@ class GRPOTrainer:
                 
                 # Display
                 progress_bar.set_postfix(
-                    reward=f'{"skip" if stepstat.reward_mean is None else stepstat.reward_mean:.2f}', 
-                    loss=f'{"skip" if stepstat.loss is None else stepstat.loss:.3f}')
+                    reward="skip" if stepstat.reward_mean is None else f'{stepstat.reward_mean:.2f}', 
+                    loss="skip" if stepstat.loss is None else f'{stepstat.loss:.3f}')
                 
                 # Roll task index forward
                 task_idx += n_prompts_max
