@@ -145,6 +145,6 @@ GRPO = GRPOConfig(
     n_prompts_max = 2,
     n_rollouts_microbatch = 1,
     seed = 0,
-    steps = 150,
+    steps = 50,
     dtype_name = 'bf16'
 )
