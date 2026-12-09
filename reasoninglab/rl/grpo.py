@@ -53,6 +53,7 @@ class GRPOTrainer:
         n_rollouts = training.n_rollouts
         n_prompts_max = training.n_prompts_max
         n_rollouts_microbatch = training.n_rollouts_microbatch
+        n_iterations = training.n_iterations
         seed = training.seed
         eps = training.eps
         lr = training.lr

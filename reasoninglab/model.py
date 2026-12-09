@@ -15,7 +15,7 @@ class Qwen3(nn.Module):
         self.n_layers = self.spec.n_layers
         self.n_groups = self.spec.n_groups
         self.rope_base = self.spec.rope_base
-        self.tokens = self.spec.tokens
+        self.max_tokens = self.spec.max_tokens
         
         # Layers
         self.embedding = nn.Embedding(self.vocab_size, self.d_model) # d_model x V
@@ -28,7 +28,7 @@ class Qwen3(nn.Module):
         
         # RoPE
         freq = self.rope_base ** (torch.arange(0, self.d_head, 2) / self.d_head)  # 0, 2, 4, ..., d_head
-        angles = torch.outer(torch.arange(0, self.tokens), 1.0/freq)  # (T, d_head/2)
+        angles = torch.outer(torch.arange(0, self.max_tokens), 1.0/freq)  # (T, d_head/2)
         angles = torch.cat([angles, angles], dim=1)  # (T, d_head)
         self.register_buffer("rope_cos", torch.cos(angles), persistent=False)
         self.register_buffer("rope_sin", torch.sin(angles), persistent=False)
