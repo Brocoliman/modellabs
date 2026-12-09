@@ -28,7 +28,7 @@ class GRPOConfig:
         lr: used for each optimizer step
         optim_name: name of optimizer used for policy updates
         save_interval: number of steps between each checkpoint save
-        steps: number of total policy updates to perform
+        steps: number of total rollout batches to perform
         dtype_name: precision used for sampling and backprop
         dtype: precision used for sampling and backprop
     """
@@ -50,6 +50,7 @@ class GRPOConfig:
     
     def __post_init__(self):
         assert self.n_rollouts >= 2, "Group size must be at least 2 for GRPO"
+        assert self.n_iterations >= 1
         self.dtype = torch.bfloat16 if self.dtype_name == 'bf16' else torch.float32
 
 @dataclass

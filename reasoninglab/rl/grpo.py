@@ -55,6 +55,7 @@ class GRPOTrainer:
         n_rollouts_microbatch = training.n_rollouts_microbatch
         n_iterations = training.n_iterations
         seed = training.seed
+        clip_eps = training.clip_eps
         eps = training.eps
         lr = training.lr
         optim_name = training.optim_name
@@ -103,7 +104,6 @@ class GRPOTrainer:
                 ################
                 ##### GRPO #####
                 
-                optimizer.zero_grad()
                 step_start = time.monotonic()
                 
                 # 1. Rollout on batch
@@ -126,8 +126,8 @@ class GRPOTrainer:
                                      score=score, feedback=feedback, n_tokens=samples.T_out[i].item()))
                 rewards = rewards.reshape([n_prompts, n_rollouts])  # (P, G)
                 
-                # 3. Calculate advantages: (P, G)
-                advantages = ((rewards - rewards.mean(dim=1, keepdim=True))/(rewards.std(dim=1, keepdim=True)+eps)).detach()
+                # 3. Calculate advantages: (P, G) -> (P*G, )
+                advantages = ((rewards - rewards.mean(dim=1, keepdim=True))/(rewards.std(dim=1, keepdim=True)+eps)).detach().reshape(-1)
                 
                 # 4. Microbatch the logprobs
                 stepstat = StepStats(step=step, epoch=epoch, 
@@ -138,27 +138,58 @@ class GRPOTrainer:
                                      mps_alloc_gb = torch.mps.current_allocated_memory() / 1e9,
                                      mps_driver_gb = torch.mps.driver_allocated_memory() / 1e9)
                 if stepstat.frac_zero_std != 1:
-                    for mb_idx in range(0, B, n_rollouts_microbatch):
-                        mb_slice = slice(mb_idx,min(B, mb_idx+n_rollouts_microbatch))
-                        with amp:
-                            mb_logp = seq_logprobs(
-                                self.chatmodel.logprobs(samples.full_ids[mb_slice], 
-                                                samples.T_pad[mb_slice], samples.T_left), 
-                                samples.response_mask[mb_slice])
-                        # 5. Compute loss of microbatch
-                        mb_loss = -(advantages.reshape(-1)[mb_slice] * mb_logp).sum() / B
-                        mb_loss.backward()
-                        stepstat.pg_loss += mb_loss.item()  # stats
-                    stepstat.loss = stepstat.pg_loss
+                    old_logps = []  # old policy dist per microbatch
+                    for it in range(n_iterations):
+                        valid_tokens = 0
+                        rho_sum = 0
+                        clip_total = 0
+                        pg_loss = 0
+                        kl_sum = 0
+                        optimizer.zero_grad()
+                        for mb_idx, start_idx in enumerate(range(0, B, n_rollouts_microbatch)):
+                            # 4.1 slice samples corresponding to microbatch
+                            mb_slice = slice(start_idx,min(B, start_idx+n_rollouts_microbatch))
+                            
+                            # 4.2 Calculate logprobabilities (mb, T_right)
+                            with amp: logp = self.chatmodel.logprobs(samples.full_ids[mb_slice], samples.T_pad[mb_slice], samples.T_left)
+                            
+                            # 4.3 record the old policy distribution
+                            if it == 0: old_logps.append(logp.detach())  # (mb, T_right)
+                            
+                            # 4.4 Importance ratio (mb, T_right)
+                            valid = samples.response_mask[mb_slice].bool()  # boolean index 
+                            log_rho = logp[valid] - old_logps[mb_idx][valid]  # turns 1d
+                            rho = torch.exp(log_rho)
+                            valid_tokens += valid.sum().item()
+                            rho_sum += rho.sum().item()
+                            kl_sum += ((rho - 1) - log_rho).sum().item()
+                            
+                            # 4.5 GRPO clipping
+                            mb_advantages = advantages[mb_slice][:, None].repeat(1, valid.shape[1])[valid]  # (mb, T_right)
+                            obj = torch.min(rho * mb_advantages, torch.clamp(rho, 1-clip_eps, 1+clip_eps) * mb_advantages)
+                            clip_total += (((mb_advantages > 0) & (rho.detach() > 1 + clip_eps)) | 
+                                           ((mb_advantages < 0) & (rho.detach() < 1 - clip_eps))).sum().item()
+                            
+                            # 4.6 Loss step
+                            mb_loss = -obj.sum() / B
+                            mb_loss.backward()
+                            pg_loss += mb_loss.item()  # stats
+                        
+                        # Clip large gradient norms for training stability, and store it
+                        stepstat.grad_norm = torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0).item()
+                        
+                        # 5. Update weights
+                        optimizer.step()
                     
-                    # Clip large gradient norms for training stability, and store it
-                    stepstat.grad_norm = torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0).item()
-                    
-                    # 6. Update weights
-                    optimizer.step()
+                        # Will only take final iteration's values
+                        stepstat.rho_mean = rho_sum / valid_tokens
+                        stepstat.clip_frac = clip_total / valid_tokens
+                        stepstat.approx_kl = kl_sum / valid_tokens
+                        stepstat.pg_loss = pg_loss
                 
-                # Measure step time here
+                # Finalize stats
                 stepstat.step_time = time.monotonic()-step_start
+                stepstat.loss = stepstat.pg_loss
                 
                 ##### End of GRPO #####
                 #######################
@@ -180,7 +211,7 @@ class GRPOTrainer:
                         'problem': None, # save space
                         'correct_answer': task.answer,
                         'rewards': rewards[i].tolist(),
-                        'advantages': advantages[i].tolist(),
+                        'advantages': advantages.view(n_prompts, n_rollouts)[i].tolist(),
                         'samples': [asdict(sample) for sample in graded_samples[i*n_rollouts:(i+1)*n_rollouts]]
                          }) + '\n')
                 f_metrics.write(json.dumps(asdict(stepstat)) + '\n')
@@ -206,10 +237,4 @@ class GRPOTrainer:
             }
             f.write(json.dumps(config_dict, default=str, indent=2))
         return config_dict
-
-
-# sequence level _logprobs，takes logprobs: masks to only output tokens, and sums
-# (B, T_right), (B, T_right) -> (B, )
-def seq_logprobs(logprobs: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-    return torch.sum(mask*logprobs, dim=1)
 
