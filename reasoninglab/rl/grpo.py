@@ -186,6 +186,8 @@ class GRPOTrainer:
                         stepstat.clip_frac = clip_total / valid_tokens
                         stepstat.approx_kl = kl_sum / valid_tokens
                         stepstat.pg_loss = pg_loss
+                    
+                    optimizer.zero_grad()
                 
                 # Finalize stats
                 stepstat.step_time = time.monotonic()-step_start
@@ -217,6 +219,8 @@ class GRPOTrainer:
                         'samples': [asdict(sample) for sample in graded_samples[i*n_rollouts:(i+1)*n_rollouts]]
                          }) + '\n')
                 f_metrics.write(json.dumps(asdict(stepstat)) + '\n')
+                f_metrics.flush()
+                f_rollouts.flush()
                 wandb.log(asdict(stepstat), step=step)
                 
                 if step > 0 and step % save_interval == 0:

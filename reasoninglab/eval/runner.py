@@ -92,6 +92,7 @@ class Runner:
                         'feedback': final_samples[i_prompt].feedback
                     }
                     f.write(json.dumps(record, ensure_ascii=False) + '\n')
+                f.flush()
                 
                 progress_bar.set_postfix(progress=f'{task_idx + n_prompts}/{n_tasks}', correct=f'{num_correct}', elapsed=f'{(time.perf_counter() - step_start):.3f}')
         
