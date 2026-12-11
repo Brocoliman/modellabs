@@ -13,6 +13,19 @@ PATH_DATA = HERE / 'data'
 # ===== Configurations
 
 @dataclass
+class LORAConfig:
+    """Parameters for low rank adapters
+    
+    Attributes:
+        rank: of adapters: B (d_out x r) and A (r x d_in)
+        alpha: scaling factor 
+        targets: which layers of the transformer to apply on. Choose from fcn1, fcn2, fcn3, Wq, Wk, Wv, Wo
+    """
+    rank: int = 16
+    alpha: float = 32.
+    targets: tuple[str] = ('fcn1', 'fcn2', 'fcn3', 'Wq', 'Wk', 'Wv', 'Wo')
+
+@dataclass
 class GRPOConfig:
     """Parameters for training RLVR
     
@@ -23,6 +36,7 @@ class GRPOConfig:
         n_rollouts_microbatch: number of rollouts (within P * G) to backprop at a time
         n_iterations: number of times to perform policy update per batch
         seed: used for RNG for both task shuffling and sampling
+        lora: whether to use LoRA or not, and the config
         clip_eps: clip(rho, 1 - eps, 1 + eps) for importance sampling
         eps: for advantage calculation
         lr: used for each optimizer step
@@ -40,6 +54,7 @@ class GRPOConfig:
     n_iterations: int
     
     seed: int  # used for both task shuffling and sampling
+    lora: LORAConfig | None = None
     clip_eps: float = 0.2
     eps: float = 1e-4
     lr: float = 1e-6
@@ -196,13 +211,29 @@ EVALUATOR_QWEN06 = EvalConfig(
     seed = 0
 )
 
-GRPO = GRPOConfig(
+LORA = LORAConfig()
+
+GRPO_FULL = GRPOConfig(
     out_dir = HERE / 'out' / 'grpo',
     n_rollouts = 8,
     n_prompts_max = 2,
     n_rollouts_microbatch = 1,
-    n_iterations = 2,
+    n_iterations = 4,
     seed = 0,
+    lr = 1e-6,
+    steps = 50,
+    dtype_name = 'bf16'
+)
+
+GRPO_LORA = GRPOConfig(
+    out_dir = HERE / 'out' / 'grpo',
+    n_rollouts = 8,
+    n_prompts_max = 2,
+    n_rollouts_microbatch = 1,
+    n_iterations = 1,
+    seed = 0,
+    lora = LORA,
+    lr = 1e-5,
     steps = 50,
     dtype_name = 'bf16'
 )

@@ -103,6 +103,7 @@ class ChatModel:
         self.sampling = sampling
         self.ckpt = ckpt
         self.device = torch.device(self.ckpt.device_name)
+        self.loaded = False
         if load: self._load()
     
     def _load(self):
@@ -112,6 +113,8 @@ class ChatModel:
         sd = torch.load(self.ckpt.local_weights_path, map_location='cpu') if self.ckpt.local_weights_path else hf_to_local_format(self.spec, self.ckpt.root_dir)
         self.model.load_state_dict(sd, strict=True)
         self.model.to(self.device, dtype=self.spec.dtype)
+        
+        self.loaded = True
         
     ##### Display functions (str in, str out)
     

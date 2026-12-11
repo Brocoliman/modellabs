@@ -20,6 +20,7 @@ parser.add_argument("--task-range", nargs=2, type=int, default=EVALUATOR_QWEN06.
 parser.add_argument("--ckpt", '--ckpt-path', type=Path, default=EVALUATOR_QWEN06.ckpt_path)
 parser.add_argument("--output-dir", type=Path, default=EVALUATOR_QWEN06.out_dir)
 parser.add_argument("--seed", type=int, default=EVALUATOR_QWEN06.seed)
+parser.add_argument("--lora", type=bool, default=EVALUATOR_QWEN06.seed)
 args = parser.parse_args()
 
 

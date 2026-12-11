@@ -28,6 +28,7 @@ class Runner:
                 download=True)
     
     def run(self, evaluate: EvalConfig | None = None):
+        assert self.chatmodel.loaded
         assert self.tasks.loaded
         n_tasks = len(self.tasks)
         

@@ -12,6 +12,7 @@ import wandb
 
 from ..config import *
 from ..infer import ChatModel
+from ..lora import inject
 from ..eval.manifest import TaskManifest
 from ..eval.runner import Runner
 from ..eval.gradedsample import GradedSample
@@ -35,6 +36,8 @@ class GRPOTrainer:
         train:
             train the model, including initialization, which will reset fields
             all training configuration is in the config
+            checkpoints will be saved according to GRPOConfig
+            if lora is on, only adapters will be saved
     """
     def __init__(self, chatmodel: ChatModel, *, tasks: TaskManifest, training: GRPOConfig, runner: Runner = None):
         self.chatmodel = chatmodel
@@ -44,6 +47,7 @@ class GRPOTrainer:
         self.runner = runner
     
     def train(self, training: GRPOConfig | None = None):
+        assert self.chatmodel.loaded
         assert self.tasks.loaded
         n_tasks = len(self.tasks)  # remember that this only includes the tasks that were loaded from the entire manifest
         
@@ -55,6 +59,7 @@ class GRPOTrainer:
         n_rollouts_microbatch = training.n_rollouts_microbatch
         n_iterations = training.n_iterations
         seed = training.seed
+        lora = training.lora
         clip_eps = training.clip_eps
         eps = training.eps
         lr = training.lr
@@ -78,11 +83,16 @@ class GRPOTrainer:
         # Task shuffling every epoch
         rng = random.Random(seed)
         perm_task_indices = [i for i in range(n_tasks)]  
+        
+        # LoRA
+        if lora: inject(self.model, lora)
+        
         # Optimizer
+        parameters = [p for p in self.model.parameters() if p.requires_grad()]  # only add learnable
         if optim_name == 'adamw':
-            optimizer = torch.optim.AdamW(self.model.parameters(), lr=lr)
+            optimizer = torch.optim.AdamW(parameters, lr=lr)
         elif optim_name == 'adam':
-            optimizer = torch.optim.Adam(self.model.parameters(), lr=lr)
+            optimizer = torch.optim.Adam(parameters, lr=lr)
         else:
             raise ValueError("optim_name is unknown")
         
@@ -224,12 +234,18 @@ class GRPOTrainer:
                 wandb.log(asdict(stepstat), step=step)
                 
                 if step > 0 and step % save_interval == 0:
-                    torch.save(self.model.state_dict(), out_dir / 'ckpt' / f'ckpt_step{step}.pth')
+                    if lora:
+                        torch.save({k: v for k, v in self.model.state_dict() if 'lora_' in k}, out_dir / 'ckpt' / f'lora_ckpt_step{step}.pth')
+                    else:
+                        torch.save(self.model.state_dict(), out_dir / 'ckpt' / f'ckpt_step{step}.pth')
 
                 # Release MPS cache
                 torch.mps.empty_cache()
         # After-loop save
-        torch.save(self.model.state_dict(), out_dir / 'ckpt' / f'ckpt_step{step}.pth')
+        if lora:
+            torch.save({k: v for k, v in self.model.state_dict() if 'lora_' in k}, out_dir / 'ckpt' / f'lora_ckpt_step{step}.pth')
+        else:
+            torch.save(self.model.state_dict(), out_dir / 'ckpt' / f'ckpt_step{step}.pth')
     
     def write_config(self, out_dir, training):
         with open(out_dir / 'config.json', 'w') as f:
