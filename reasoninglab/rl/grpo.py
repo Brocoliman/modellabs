@@ -88,7 +88,7 @@ class GRPOTrainer:
         if lora: inject(self.model, lora)
         
         # Optimizer
-        parameters = [p for p in self.model.parameters() if p.requires_grad()]  # only add learnable
+        parameters = [p for p in self.model.parameters() if p.requires_grad]  # only add learnable
         if optim_name == 'adamw':
             optimizer = torch.optim.AdamW(parameters, lr=lr)
         elif optim_name == 'adam':
@@ -235,17 +235,17 @@ class GRPOTrainer:
                 
                 if step > 0 and step % save_interval == 0:
                     if lora:
-                        torch.save({k: v for k, v in self.model.state_dict() if 'lora_' in k}, out_dir / 'ckpt' / f'lora_ckpt_step{step}.pth')
+                        torch.save({k: v for k, v in self.model.state_dict().items() if 'lora_' in k}, out_dir / 'ckpt' / f'lora_ckpt_step{step}.pth')
                     else:
-                        torch.save(self.model.state_dict(), out_dir / 'ckpt' / f'ckpt_step{step}.pth')
+                        torch.save(self.model.state_dict(), out_dir / 'ckpt' / f'full_ckpt_step{step}.pth')
 
                 # Release MPS cache
                 torch.mps.empty_cache()
         # After-loop save
         if lora:
-            torch.save({k: v for k, v in self.model.state_dict() if 'lora_' in k}, out_dir / 'ckpt' / f'lora_ckpt_step{step}.pth')
+            torch.save({k: v for k, v in self.model.state_dict().items() if 'lora_' in k}, out_dir / 'ckpt' / f'lora_ckpt_step{step}.pth')
         else:
-            torch.save(self.model.state_dict(), out_dir / 'ckpt' / f'ckpt_step{step}.pth')
+            torch.save(self.model.state_dict(), out_dir / 'ckpt' / f'full_ckpt_step{step}.pth')
     
     def write_config(self, out_dir, training):
         with open(out_dir / 'config.json', 'w') as f:

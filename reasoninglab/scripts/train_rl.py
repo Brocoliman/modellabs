@@ -8,7 +8,7 @@ from ..infer import ChatModel
 from ..eval.math500 import Math500Manifest
 from ..rl.grpo import GRPOTrainer
 
-use_lora = False
+use_lora = True
 
 spec = replace(SPEC_QWEN06, dtype_name='bf16') if use_lora else SPEC_QWEN06
 
@@ -17,5 +17,5 @@ chatmodel = ChatModel(spec, sampling, QWEN06_BASE)
 tasks = Math500Manifest(split='train')
 tasks.load(indices=range(0, 11500, 23))
 
-trainer = GRPOTrainer(chatmodel, tasks=tasks, training=GRPO_FULL)
+trainer = GRPOTrainer(chatmodel, tasks=tasks, training=GRPO_LORA if use_lora else GRPO_FULL)
 trainer.train()

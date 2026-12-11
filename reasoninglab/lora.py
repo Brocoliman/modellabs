@@ -9,14 +9,15 @@ from .model import Qwen3
 
 class LORALinear(nn.Module):
     def __init__(self, base: nn.Linear, rank: int, alpha: float):
+        super().__init__()
         self.base = base
         self.rank = rank
         self.alpha = alpha
         self.scale = alpha/rank
         
         # Adapter factors (fp32 is nonnegotiable for our regime)
-        self.lora_A = nn.Parameter(torch.empty(base.in_features, self.rank, device=base.weight.device, dtype=torch.float32))
-        self.lora_B = nn.Parameter(torch.empty(self.rank, base.out_features, device=base.weight.device, dtype=torch.float32))
+        self.lora_A = nn.Parameter(torch.empty(self.rank, base.in_features, device=base.weight.device, dtype=torch.float32))
+        self.lora_B = nn.Parameter(torch.empty(base.out_features, self.rank, device=base.weight.device, dtype=torch.float32))
         
         # Initialize
         nn.init.kaiming_uniform_(self.lora_A, a=math.sqrt(5))
@@ -24,11 +25,11 @@ class LORALinear(nn.Module):
         
     def forward(self, x):
         # avoid bf16 v fp32 issue if no autocast
-        self.lora_A = self.lora_A.to(dtype=x.dtype)
-        self.lora_B = self.lora_B.to(dtype=x.dtype)
+        A = self.lora_A.to(dtype=x.dtype)
+        B = self.lora_B.to(dtype=x.dtype)
         
         # W'x = Wx + BAx
-        return self.base(x) + self.scale * F.linear(F.linear(x, self.lora_A), self.lora_B)
+        return self.base(x) + self.scale * F.linear(F.linear(x, A), B)
 
 
 def inject(model: Qwen3, cfg: LORAConfig):

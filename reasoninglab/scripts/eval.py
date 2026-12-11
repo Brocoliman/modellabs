@@ -1,9 +1,11 @@
 import argparse
 from dataclasses import replace
+import json
 from pathlib import Path
 
 from ..config import *
 from ..infer import ChatModel
+from ..lora import inject
 from ..eval.runner import Runner
 from ..eval.math500 import *
 from ..eval.mmlu import *
@@ -20,7 +22,6 @@ parser.add_argument("--task-range", nargs=2, type=int, default=EVALUATOR_QWEN06.
 parser.add_argument("--ckpt", '--ckpt-path', type=Path, default=EVALUATOR_QWEN06.ckpt_path)
 parser.add_argument("--output-dir", type=Path, default=EVALUATOR_QWEN06.out_dir)
 parser.add_argument("--seed", type=int, default=EVALUATOR_QWEN06.seed)
-parser.add_argument("--lora", type=bool, default=EVALUATOR_QWEN06.seed)
 args = parser.parse_args()
 
 
@@ -36,8 +37,24 @@ else:
     raise ValueError
 
 sampling = replace(SAMPLER_QWEN06, temperature=args.temp, nucleus_top_p=args.p, max_new_tokens=args.max_tokens)
-ckpt = replace(QWEN06_BASE, local_weights_path=args.ckpt)
-chatmodel = ChatModel(SPEC_QWEN06, sampling, ckpt)
+
+# search for the matching configs: ckpt, spec, lora
+with open(args.ckpt.parent.parent / 'config.json') as cfg:
+    dcfg = json.load(cfg)
+    
+    spec = ModelSpec(**dcfg['model_spec'])
+    ckpt = CheckpointConfig(**dcfg['model_ckpt'])
+    lora = LORAConfig(**dcfg['grpo'].get('lora')) if dcfg['grpo'].get('lora') else None
+
+if lora:
+    chatmodel = ChatModel(spec, sampling, ckpt)
+    inject(chatmodel.model, lora)
+    missing_keys, unexpected_keys = chatmodel.model.load_state_dict(torch.load(args.ckpt, map_location='cpu'), strict=False)
+    assert not [k for k in missing_keys if 'lora_' in k]
+    assert not unexpected_keys
+else:
+    ckpt = replace(ckpt, local_weights_path=args.ckpt)
+    chatmodel = ChatModel(spec, sampling, ckpt)
 
 evaluate = replace(EVALUATOR_QWEN06, seed=args.seed, consistency_k=args.k, task_range=args.task_range)
 
