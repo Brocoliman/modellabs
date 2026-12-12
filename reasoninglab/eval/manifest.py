@@ -32,10 +32,10 @@ class TaskManifest:
         # Load into correct json container
         data_path_jsonl = self.data_dir / f'{self.bench_name}_{split}.jsonl'
         data_path_json = self.data_dir / f'{self.bench_name}_{split}.json'
-        if data_path_jsonl.exists():
-            self.data_path = data_path_jsonl
-        else:
+        if data_path_json.exists():
             self.data_path = data_path_json
+        else:
+            self.data_path = data_path_jsonl
 
         # Data fields
         self.tasks: list[Task] = list()
