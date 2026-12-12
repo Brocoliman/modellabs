@@ -90,7 +90,8 @@ class Runner:
                         'samples': [asdict(s) for s in all_graded_samples[i_prompt]],
                         'final_answer': final_samples[i_prompt].extracted, 
                         'score': final_samples[i_prompt].score,
-                        'feedback': final_samples[i_prompt].feedback
+                        'feedback': final_samples[i_prompt].feedback,
+                        'elapsed': time.perf_counter() - step_start
                     }
                     f.write(json.dumps(record, ensure_ascii=False) + '\n')
                 f.flush()
