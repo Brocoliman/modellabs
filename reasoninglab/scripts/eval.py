@@ -56,7 +56,7 @@ else:
     ckpt = replace(ckpt, local_weights_path=args.ckpt)
     chatmodel = ChatModel(spec, sampling, ckpt)
 
-evaluate = replace(EVALUATOR_QWEN06, seed=args.seed, consistency_k=args.k, task_range=args.task_range)
+evaluate = replace(EVALUATOR_QWEN06, seed=args.seed, consistency_k=args.k, task_range=args.task_range, ckpt_path=args.ckpt)
 
 runner = Runner(chatmodel, tasks=tasks, evaluate=evaluate, load_tasks=True)
 runner.run()
