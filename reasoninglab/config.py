@@ -74,7 +74,6 @@ class EvalConfig:
     These are directly used by Runner
     
     Attributes:
-        ckpt_path: location of weights for the model that is to be evaluated
         out_dir: directory to save evaluation runs. Each run is stored in a subfolder
         n_prompts_max: number of prompts (P) used in each eval batch
         seed: used for RNG for eval sampling
@@ -83,7 +82,6 @@ class EvalConfig:
         dtype_name: precision used for sampling
         dtype: precision used for sampling
     """
-    ckpt_path: Path
     out_dir: Path
     
     n_prompts_max: int 
@@ -106,6 +104,7 @@ class CheckpointConfig:
         root_dir: directory with model, tokens json
         tokenizer_dir: path to tokenizer within root_dir
         local_weights_path: if loading custom weights, use this instead to select the checkpoint path
+        local_adapter_path: if loading custom adapters, use this instead to select the checkpoint path
         eos_token_id: required for generation
         device_name: device to run this model on
     """
@@ -113,6 +112,7 @@ class CheckpointConfig:
     root_dir: Path
     tokenizer_dir: Path
     local_weights_path: Path | None = None  # if set to none, it defaults to the checkpoint config root dir
+    local_adapter_path: Path | None = None
     
     eos_token_id: int = None
     device_name: str = 'mps'
@@ -205,7 +205,6 @@ SPEC_QWEN06 = ModelSpec(
 SAMPLER_QWEN06 = SamplingConfig()
 
 EVALUATOR_QWEN06 = EvalConfig(
-    ckpt_path = None,
     out_dir = HERE / 'out' / 'eval',
     n_prompts_max = 24,
     seed = 0
