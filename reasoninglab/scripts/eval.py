@@ -18,8 +18,8 @@ parser.add_argument('--max-tokens', '--max-new-tokens', type=int, default=SAMPLE
 parser.add_argument('--temp', '--temperature', type=float, default=SAMPLER_QWEN06.temperature)
 parser.add_argument('--p', '--nucleus-top-p', type=float, default=SAMPLER_QWEN06.nucleus_top_p)
 parser.add_argument('--k', '--consistency-k', type=int, default=EVALUATOR_QWEN06.consistency_k)
-parser.add_argument("--task-range", nargs=2, type=int, default=EVALUATOR_QWEN06.task_range)
-parser.add_argument("--ckpt", '--ckpt-path', type=Path, required=True)
+parser.add_argument("--task-range", nargs='+', type=int, default=EVALUATOR_QWEN06.task_range)
+parser.add_argument("--ckpt", '--ckpt-path', type=Path, default=None)
 parser.add_argument("--output-dir", type=Path, default=EVALUATOR_QWEN06.out_dir)
 parser.add_argument("--seed", type=int, default=EVALUATOR_QWEN06.seed)
 args = parser.parse_args()
@@ -39,12 +39,16 @@ else:
 sampling = replace(SAMPLER_QWEN06, temperature=args.temp, nucleus_top_p=args.p, max_new_tokens=args.max_tokens)
 
 # search for the matching configs: ckpt, spec, lora
-with open(args.ckpt.parent.parent / 'config.json') as cfg:
-    dcfg = json.load(cfg)
-    
-    spec = ModelSpec(**dcfg['model_spec'])
-    ckpt = CheckpointConfig(**dcfg['model_ckpt'])
-    lora = LORAConfig(**dcfg['grpo'].get('lora')) if dcfg['grpo'].get('lora') else None
+if args.ckpt:
+    with open(args.ckpt.parent.parent / 'config.json') as cfg:
+        dcfg = json.load(cfg)
+        spec = ModelSpec(**dcfg['model_spec'])
+        ckpt = CheckpointConfig(**dcfg['model_ckpt'])
+        lora = LORAConfig(**dcfg['grpo'].get('lora')) if dcfg['grpo'].get('lora') else None
+else:
+    spec = SPEC_QWEN06
+    ckpt = QWEN06_BASE
+    lora = None
 
 if lora:
     ckpt = replace(ckpt, local_adapter_path=args.ckpt)
@@ -54,7 +58,7 @@ if lora:
     assert not [k for k in missing_keys if 'lora_' in k]
     assert not unexpected_keys
 else:
-    ckpt = replace(ckpt, local_weights_path=args.ckpt)
+    if args.ckpt: ckpt = replace(ckpt, local_weights_path=args.ckpt)
     chatmodel = ChatModel(spec, sampling, ckpt)
 
 evaluate = replace(EVALUATOR_QWEN06, seed=args.seed, consistency_k=args.k, task_range=args.task_range)
