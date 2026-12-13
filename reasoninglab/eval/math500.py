@@ -49,9 +49,9 @@ class Math500Manifest(TaskManifest):
     def chat_prompt(self, task: Task) -> str:
         return self.template.format(query=task.query)
     
-    def grade_answer(self, extracted_answer: str, task: Task) -> tuple[int, str]:
+    def grade_answer(self, extracted: str, task: Task) -> tuple[int, str]:
         correct_answer: str = task.answer
-        score = grade_answer(extracted_answer, correct_answer)
+        score = grade_answer(extracted, correct_answer)
         feedback = ''
         return int(score), feedback
 

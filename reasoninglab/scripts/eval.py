@@ -13,7 +13,7 @@ from ..eval.mmlu import *
 parser = argparse.ArgumentParser()
 parser.add_argument('--bench', '--benchmark', choices=['math500', 'mmlu'], default='math500')
 parser.add_argument('--split', type=str, default='test')
-parser.add_argument('--template', choices=['cot', 'vanilla', 'answer-only'], default='cot')
+parser.add_argument('--template', type=str, required=True)
 parser.add_argument('--max-tokens', '--max-new-tokens', type=int, default=SAMPLER_QWEN06.max_new_tokens)
 parser.add_argument('--temp', '--temperature', type=float, default=SAMPLER_QWEN06.temperature)
 parser.add_argument('--p', '--nucleus-top-p', type=float, default=SAMPLER_QWEN06.nucleus_top_p)
@@ -31,8 +31,9 @@ if args.bench == 'math500':
     templates = {'cot': MATH500_TEMP_COT, 'vanilla': MATH500_TEMP_VANILLA, 'answer-only': MATH500_TEMP_ANSWER_ONLY}
     tasks = Math500Manifest(template=templates[args.template], split=args.split)
 elif args.bench == 'mmlu':
-    templates = {'cot': MMLU_TEMP_COT, 'vanilla': MMLU_TEMP_VANILLA, 'answer-only': MMLU_TEMP_ANSWER_ONLY}
-    tasks = MMLUManifest(template=templates[args.template], split=args.split)
+    templates = {'cot': MMLU_TEMP_COT, 'vanilla': MMLU_TEMP_VANILLA, 'answer-only': MMLU_TEMP_ANSWER_ONLY, 'standard': MMLU_STANDARD}
+    tasks = MMLUManifest(template=templates[args.template], split=args.split,
+                        logit_scoring=args.template == 'standard')
 else:
     raise ValueError
 

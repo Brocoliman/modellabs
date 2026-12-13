@@ -72,13 +72,13 @@ class MMLUManifest(TaskManifest):
     splits = ('dev', 'validation', 'test', 'auxiliary_train')
     query_key = 'question'
     answer_key = 'answer'
+    answer_choices = ('A', 'B', 'C', 'D')
     
     def __init__(self, split='dev', template=MMLU_STANDARD, template_name='standard', logit_scoring=True):
-        super().__init__(split, template, template_name)
+        super().__init__(split, template, template_name, logit_scoring)
         assert self.template.find('{query}') != -1, 'Could not find {query} in prompt template'
         for i in range(0,4):
             assert self.template.find(f'{{choices[{i}]}}') != -1, f'Could not find {{choices[{i}]}} in prompt template'
-        self.logit_scoring = logit_scoring  # log likelihood scoring instead of rollout and grading
         if self.logit_scoring:  # we need to load the few-shot examples first, and categorize them
             with open(self.data_dir / 'mmlu_dev.jsonl') as f:
                 all_examples = [json.loads(line) for line in f if line.strip()]
@@ -104,23 +104,24 @@ class MMLUManifest(TaskManifest):
         else:
             return self.template.format(query=task.query, choices=task.properties['choices'])
 
-    def grade_answer(self, extracted_answer: str, task: Task) -> tuple[int, str]:
-        assert not self.logit_scoring, 'MMLUManifest.grade_answer only intended for rollout-based grading'
+    def grade_answer(self, extracted: str, task: Task) -> tuple[int, str]:
         correct_answer: int = task.answer
         
         # Parsing
-        if not extracted_answer:  # if it fellback
+        if not extracted:  # if it fellback
             feedback = 'Did not get a boxed answer'
             score = 0
-        elif extracted_answer.isnumeric():
+        elif extracted.isnumeric():
             feedback = 'Graded'
-            score = int(correct_answer == int(extracted_answer))
+            score = int(correct_answer == int(extracted))
+        elif extracted in 'ABCD':
+            feedback = 'Graded'
+            score = int(correct_answer == "ABCD".index(extracted.strip()))
         else:
-            feedback = 'Not a valid number'
+            feedback = 'Not a valid answer'
             score = 0
         return score, feedback
     
     def extract_normalized_answer(self, output: str) -> str:
-        assert not self.logit_scoring, 'MMLUManifest.extract_normalized_answer only intended for rollout-based grading'
-        # don't need to normalize because it's 0, 1, 2, 3
+        assert not self.logit_scoring, "MMLUManifest.extract_normalized_answer is only for rollout-based scoring"
         return extract_final_candidate(output, fallback=None)  

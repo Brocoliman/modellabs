@@ -95,6 +95,11 @@ class SampleBatch:
         ]
         outputs = [self.tokenizer.decode(output_row) for output_row in output_ids_list]  # Recall that output_ids is a list and each row is a full sample output
         return outputs
+    
+    def __getitem__(self, key):
+        return SampleBatch(full_ids=self.full_ids[key], T_in=self.T_in[key], T_out=self.T_out[key],
+                           T_left=self.T_left, repeats=self.repeats, finish_reasons=self.finish_reasons[key],
+                           tokenizer=self.tokenizer)
 
 class ChatModel:
     def __init__(self, 
@@ -186,16 +191,7 @@ class ChatModel:
         sampling = sampling or self.sampling
         eos_token_id = self.ckpt.eos_token_id
         
-        # Left-pad input_ids -> get input_tensor
-        # In the process, create T_left, T_pad, T_in
-        T_left = max([len(row) for row in input_ids])
-        B = len(input_ids) * repeats
-        T_pad = torch.tensor([T_left-len(row) for row in input_ids], dtype=torch.long, device=self.device)  # (prompts, )
-        input_tensor = torch.cat(  # input_ids (prompts, T_in) -> input_tensor (prompts, T_left)
-            [torch.cat(
-                [torch.full([1, T_left-len(row)], eos_token_id), torch.tensor(row).unsqueeze(0)], dim=1
-                ) for row in input_ids], dim=0).to(self.device)
-        T_in = torch.tensor([len(row) for row in input_ids], dtype=torch.long, device=self.device)  # (prompts, )
+        input_tensor, T_left, T_pad, T_in = self.format_input(input_ids, eos_token_id)
         
         # Repeat along batch dimension
         input_tensor = input_tensor.repeat_interleave(repeats, dim=0)  # (prompts, T_left) -> (prompts*repeats, T_left)
@@ -203,6 +199,7 @@ class ChatModel:
         T_in = T_in.repeat_interleave(repeats, dim=0)  # (prompts, ) -> (B, )
         
         # Set up output 
+        B = len(input_ids) * repeats
         output_ids = torch.empty([B, 0], dtype=torch.long, device=self.device)  # (B, 0->T_out)
         
         # Generation loop
@@ -323,6 +320,7 @@ class ChatModel:
         finish_reason = ['FINISHED' if i else 'EXCEEDED MAX TOKENS' for i in finished ]
         return finish_reason
     
+    # Training: Get on-graph logprobs
     # token ids -> conditional probability of next token
     # (B, T) -> (B, T_right)
     def logprobs(self, token_ids: torch.Tensor, T_pad: torch.Tensor, T_left: int) -> torch.Tensor:
@@ -334,7 +332,21 @@ class ChatModel:
         posterior_ids = token_ids[:, T_left:].unsqueeze(-1)  # (B, T_right, 1)
         token_logprobs = torch.log_softmax(logits, dim=-1).gather(-1, posterior_ids).squeeze(-1)  # (B, T_right)
         return token_logprobs
+    
+    # Inference-only: Get the detached logprobs of the next token
+    # (B, T_left) -> (B, V)
+    def next_token(self, input_ids: list[list[int]], *, sampling: SamplingConfig | None = None):
+        sampling = sampling or self.sampling
+        eos_token_id = self.ckpt.eos_token_id
+        
+        input_tensor, T_left, T_pad, _ = self.format_input(input_ids, eos_token_id)
+        with torch.inference_mode():
+            logits, _, _ = self.model(  # (B, 1, V)
+                input_tensor, use_cache=False, T_pad=T_pad, T_logits_from=T_left-1)
+        logprobs = torch.log_softmax(logits.squeeze(1).float(), dim=1)
+        return logprobs
 
+    ##### Helpers
     # Find the nucleus and sample from it instead of using only multinomial
     def _sample_nucleus(self, probs: torch.tensor, *, nucleus_top_p: int) -> torch.tensor:
         # Collect nucleus
@@ -346,6 +358,19 @@ class ChatModel:
         # Sample nucleus
         sampled_token_id = torch.multinomial(probs_nucleus, num_samples=1)
         return sampled_token_id
+    
+    # Turn native list[list[int]] ids into padded tensor ids
+    def format_input(self, input_ids: list[list[int]], padding_id: int) -> tuple[torch.Tensor, int, torch.Tensor, torch.Tensor]:
+        # Left-pad input_ids -> get input_tensor
+        # In the process, create T_left, T_pad, T_in
+        T_left = max([len(row) for row in input_ids])
+        T_pad = torch.tensor([T_left-len(row) for row in input_ids], dtype=torch.long, device=self.device)  # (P, )
+        input_tensor = torch.cat(  # input_ids (prompts, T_in) -> input_tensor (P, T_left)
+            [torch.cat(
+                [torch.full([1, T_left-len(row)], padding_id), torch.tensor(row).unsqueeze(0)], dim=1
+                ) for row in input_ids], dim=0).to(self.device)
+        T_in = torch.tensor([len(row) for row in input_ids], dtype=torch.long, device=self.device)  # (P, )
+        return input_tensor, T_left, T_pad, T_in
         
 
 if __name__ == "__main__":

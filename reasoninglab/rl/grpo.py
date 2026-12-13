@@ -247,7 +247,7 @@ class GRPOTrainer:
         else:
             torch.save(self.model.state_dict(), out_dir / 'ckpt' / f'full_ckpt_step{step}.pth')
     
-    def write_config(self, out_dir, training):
+    def write_config(self, out_dir: Path, training: GRPOConfig):
         with open(out_dir / 'config.json', 'w') as f:
             config_dict = {
                 'model_spec': asdict(self.chatmodel.spec),  # model spec description

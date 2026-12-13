@@ -1,3 +1,5 @@
+import torch
+
 from datasets import load_dataset
 from collections.abc import Iterable, Hashable
 from pathlib import Path
@@ -17,14 +19,14 @@ class Task:
 class TaskManifest:
     bench_name: str
     data_dir: Path = PATH_DATA
-    data_path: Path
     hf_path: str
     hf_name: str
     splits: tuple[str]
     query_key: str
     answer_key: str
+    answer_choices: tuple[str] = None  # used by Runner in logit scoring
     
-    def __init__(self, split: str, template: str, template_name: str):
+    def __init__(self, split: str, template: str, template_name: str, logit_scoring = False):
         # Ensure split is valid
         if split not in self.splits: raise ValueError(...)
         self.split = split
@@ -41,6 +43,7 @@ class TaskManifest:
         self.tasks: list[Task] = list()
         self.template = template
         self.template_name = template_name  # this is just used for display / label
+        self.logit_scoring = logit_scoring
         
         # Loaded flag contract
         self.loaded = False
@@ -90,10 +93,11 @@ class TaskManifest:
         _score, feedback = self.grade_answer(extracted, task)
         return extracted, _score, feedback
     
-    # -> score, feedback
-    def grade_answer(self, extracted_answer: str, task: Task) -> tuple[int, str]:
+    # extracted -> score, feedback
+    def grade_answer(self, extracted: str, task: Task) -> tuple[int, str]:
         raise NotImplementedError
     
+    # output -> extracted
     def extract_normalized_answer(self, output: str) -> str:
         raise NotImplementedError
     

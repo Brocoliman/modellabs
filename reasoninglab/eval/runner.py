@@ -8,7 +8,7 @@ import time
 from tqdm import tqdm
 
 from ..config import *
-from ..infer import ChatModel
+from ..infer import ChatModel, SampleBatch
 from .manifest import TaskManifest
 from .gradedsample import GradedSample
 
@@ -26,6 +26,15 @@ class Runner:
             self.tasks.load(
                 indices=range(*self.evaluate.task_range) if self.evaluate.task_range else None, 
                 download=True)
+            
+        # Logit scoring?
+        self.ls = self.tasks.logit_scoring
+        if self.ls:
+            self.answer_choices = self.tasks.answer_choices
+            # Ensure that the tokenizer classifies the response label as a single token
+            ids = [self.chatmodel.tokenizer.encode(' ' + c) for c in self.answer_choices]
+            assert all(len(x) == 1 for x in ids)
+            self.answer_choice_ids = [x[0] for x in ids]
     
     def run(self, evaluate: EvalConfig | None = None):
         assert self.chatmodel.loaded
@@ -39,6 +48,7 @@ class Runner:
         seed = evaluate.seed
         consistency_k = evaluate.consistency_k
         dtype = evaluate.dtype
+        if self.ls: assert consistency_k == 1
         
         # Sampling
         torch.manual_seed(seed)
@@ -60,27 +70,31 @@ class Runner:
         with open(out_dir / 'records.jsonl', 'a') as f:
             for step in progress_bar:
                 step_start = time.perf_counter()
-                # 1. Rollout on batch
+                # Retrieve the batch and format it
                 task_idx = step * n_prompts_max
                 task_batch = self.tasks[task_idx:min(n_tasks,task_idx+n_prompts_max)]
                 n_prompts = len(task_batch) 
                 input_ids = [self.chatmodel.tokenizer.encode(self.tasks.chat_prompt(task)) for task in task_batch]
-                with amp: samples = self.chatmodel.samples(input_ids, repeats=consistency_k)  # (P*G, ...)
                 
-                # 2. Grade
-                B = n_prompts * consistency_k
-                outputs = samples.decode_output()
+                # Logit-based scoring
+                if self.ls:
+                    with amp: samples = self.chatmodel.next_token(input_ids)  # (P, V)
+                    samples = samples[:, self.answer_choice_ids].tolist()  # (P, answer_choices)
+                # Rollout-based scoring
+                else: 
+                    with amp: samples = self.chatmodel.samples(input_ids, repeats=consistency_k)  # (P*G, ...)
+                
+                # Grade result
                 all_graded_samples = []
                 final_samples = []
                 for i_prompt in range(n_prompts):
                     batch_slice = slice(i_prompt*consistency_k,(i_prompt+1)*consistency_k)
-                    graded_samples, final_sample = self.grade(
-                        task_batch[i_prompt], outputs[batch_slice], samples.finish_reasons[batch_slice])
+                    graded_samples, final_sample = self.grade(task_batch[i_prompt], samples[batch_slice])
                     all_graded_samples.append(graded_samples)
                     final_samples.append(final_sample)
                 num_correct += sum(final_sample.score for final_sample in final_samples)
                 
-                # 3. Record results
+                # Record results
                 for i_prompt in range(n_prompts):
                     task = task_batch[i_prompt]
                     record = {
@@ -101,7 +115,7 @@ class Runner:
         accuracy = num_correct/n_tasks*100
         print(f"Accuracy: {num_correct}/{n_tasks} = {accuracy:.1f}%")
     
-    def write_config(self, out_dir, evaluate):
+    def write_config(self, out_dir: Path, evaluate: EvalConfig):
         with open(out_dir / 'config.json', 'w') as f:
             config_dict = {
                 'model_spec': asdict(self.chatmodel.spec),  # model spec description
@@ -114,7 +128,7 @@ class Runner:
             f.write(json.dumps(config_dict, default=str, indent=2))
         return config_dict
 
-    def grade(self, task, outputs: list[str], finish_reasons: list[str]) -> tuple[list[GradedSample], GradedSample]:
+    def grade(self, task, samples: SampleBatch | list[list[float]]) -> tuple[list[GradedSample], GradedSample]:
         # Note: a lot of the plumbing here is just to handle k-sampling 
         #   Otherwise, only the extract_normalized_answer and grade_answer line are needed
         graded_samples: list[GradedSample] = []
@@ -122,13 +136,24 @@ class Runner:
         final_answer: str = None
         
         # Find max answer first
-        for output, finish_reason in zip(outputs, finish_reasons):
-            extracted = self.tasks.extract_normalized_answer(output)
+        if self.ls: outputs = samples
+        else: outputs = [sample.decode() for sample in samples]
+        for i, output in enumerate(outputs):
+            if self.ls:
+                # Turn logprobs into answer
+                choice = max(range(len(self.answer_choices)), key=lambda i: output[i])
+                extracted = self.answer_choices[choice]
+            else:
+                # Text extraction
+                extracted = self.tasks.extract_normalized_answer(output)
             if extracted != '':  # exclude answers that are likely not valid from the vote 
                 answer_counts[extracted] = answer_counts.get(extracted, 0) + 1
                 if answer_counts[extracted] > answer_counts.get(final_answer, 0):
                     final_answer = extracted
-            sample = GradedSample(output=output, finish_reason=finish_reason, extracted=extracted)
+            sample = GradedSample(output=None if self.ls else output, 
+                                  finish_reason=None if self.ls else samples.finish_reasons[i], 
+                                  extracted=extracted,
+                                  choice_logprobs=output if self.ls else None)
             graded_samples.append(sample)
 
         # Then grade each
