@@ -36,6 +36,7 @@ class GRPOConfig:
         n_rollouts_microbatch: number of rollouts (within P * G) to backprop at a time
         n_iterations: number of times to perform policy update per batch
         seed: used for RNG for both task shuffling and sampling
+        run_name: override the default name
         lora: whether to use LoRA or not, and the config
         clip_eps: clip(rho, 1 - eps, 1 + eps) for importance sampling
         eps: for advantage calculation
@@ -54,6 +55,7 @@ class GRPOConfig:
     n_iterations: int
     
     seed: int  # used for both task shuffling and sampling
+    run_name: str | None = None
     lora: LORAConfig | None = None
     clip_eps: float = 0.2
     eps: float = 1e-4

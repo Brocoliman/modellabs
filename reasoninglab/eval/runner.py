@@ -137,7 +137,7 @@ class Runner:
         
         # Find max answer first
         if self.ls: outputs = samples
-        else: outputs = [sample.decode() for sample in samples]
+        else: outputs = samples.decode_output()
         for i, output in enumerate(outputs):
             if self.ls:
                 # Turn logprobs into answer

@@ -70,8 +70,8 @@ class GRPOTrainer:
         
         ##### Setup
         # Data records
-        out_dir = out_dir / time.strftime('%Y%m%d_%H%M%S')
-        (out_dir / 'ckpt').mkdir(parents=True, exist_ok=True)
+        out_dir = out_dir / (training.run_name or time.strftime('%Y%m%d_%H%M%S'))
+        (out_dir / 'ckpt').mkdir(parents=True, exist_ok=False)
         config_dict = self.write_config(out_dir, training=training)
         progress_bar = tqdm.tqdm(range(steps))
         # Wandb just copies the metrics file
