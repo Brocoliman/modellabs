@@ -1,31 +1,35 @@
 # ModelLabs
 
-Long term foundational model playground to focus on developing and improving models from various domains. 
+Long-term playground for building models that I like across domains~~ end to end, sweep through areas, or focus specifically.
 
-**Status:** early. Structure and direction are still forming.
+**Status:** early, first project is done and picking the next.
 
-## Areas
-Status: **Active** = working on now · **Next** = after current work · **Later** = parked
+## Done
 
-**LLMs**
-- [Active] RL / GRPO / SFT + LoRA — `reasoninglab/`
-- [Later] Tool assisted workflows
-- [Later] Post-transformer architectures
+**`reasoninglab/`**: LLM post-training and inference from scratch on Qwen3-0.6B-Base
+- KV-cache, batched sampling, GRPO w/ clipping, LoRA
+- Evals: MATH-500 (as benchmark), few-shot MMLU (as forgetting check)
+- GRPO took MATH-500 from 29.2 to 42.1 ± 1.9 (3 seeds); LoRA matched at 40.8 ± 1.8, with no measurable MMLU loss
+- Full write-up: [`reasoninglab/report.md`](reasoninglab/report.md)
+- Everything in reasoninglab was fully handwritten
 
-**World models**
-- [Next] Latent (JEPA-style) world models on a 2D physics sim
-- [Next] Merging world models trained on separate rules (task arithmetic; latent-space merging)
+## Directions
 
-**Science of DL**
-- [Next] What RL changes: weight-delta rank, which layers move, CKA / linear probes before vs after
+Cool areas:
 
-**Generative models**
-- [Later] Diffusion / flow matching
+- **Generative models**: diffusion, score matching, flow matching
+- **Representation learning**: self-supervised vision (like DINO, JEPA)
+- **Robot learning / world models**: imitation learning, action-conditioned and latent world models, 2D physics sims
+- **Reinforcement learning**: beyond LLM post-training (model-based, offline)
+- **Continual learning**: plasticity, forgetting, merging
 
-**Hardware & efficiency**
-- [Later] GPU / kernel design (CUDA → Triton → FlashAttention fwd)
-- [Later] Local serving
+Later: architecture building blocks (like SSMs, MoE, MLA), GPU kernels and local serving. So this is more on the infra and scaling side.
+
+## Open questions
+- From reasoninglab: bf16 GRPO changed only 9.4% of weights, yet as good as fp32 runs, if not better. Why?
 
 ## Principles
-- Code is hand written
-- Core components are implemented from scratch at each layer of abstraction I'm focusing on
+- The component under study is hand-written; scaffolding (data, logging, evals, plotting) may be agent-written
+- Core components are implemented from scratch at the layer of abstraction I'm focusing on; other stuff can be imported
+- Hypothesis -> experiment; changes -> ablation
+- Each project results in an artifact
