@@ -26,7 +26,7 @@ def train(model, data, classes):
         im = data[idx]  # (B, 2), x0
         y = torch.where(torch.rand(B, device=device) < 0.1, num_classes, classes[idx])  # (B, )
 
-        t = torch.rand((B, ), device=device)
+        t = torch.rand((B, ), device=device)**2
         eps = torch.randn_like(im).to(device)  # (B, 2)
         xt = (1-t[:, None]) * im + t[:, None] * eps
 
@@ -42,7 +42,7 @@ def train(model, data, classes):
         if i % 5000 == 0:
             print(f'Step {i}: recent loss = {sum(losses[-5000:]) / 5000 if len(losses) > 5000 else losses[-1]}')
     
-    torch.save(model.state_dict(), save_path / f'ddpm{time.strftime("%Y%m%d_%H%M%S")}.pth')
+    torch.save(model.state_dict(), save_path / f'flow{time.strftime("%Y%m%d_%H%M%S")}.pth')
     return losses
 
 def sample(model, data, y: int, samples: int = 300):
