@@ -3,7 +3,7 @@ import torch
 import matplotlib.pyplot as plt
 from matplotlib.widgets import Slider, CheckButtons
 
-def visualize(model, alpha_hat, trajectory, target, T, y):
+def visualize(model, arrows_func, trajectory, target, T, y):
     # Create uniform grid
     lim = 2.2
     resolution = 25
@@ -21,12 +21,12 @@ def visualize(model, alpha_hat, trajectory, target, T, y):
     with torch.no_grad():
         for t in range(1, T + 1):
             times = torch.full((len(grid),), t, device=device)
-            score = -model(grid, times, y) / torch.sqrt(1 - alpha_hat[t])
+            arrows = arrows_func(model(grid, times, y), t)
 
-            score = score / (score.norm(dim=1, keepdim=True) + 1e-8) / 10
+            arrows = arrows / (arrows.norm(dim=1, keepdim=True) + 1e-8) / 10
             # score = score / 20
 
-            scores[t] = score.cpu()
+            scores[t] = arrows.cpu()
 
     scores = scores.numpy()
     X, Y = X.numpy(), Y.numpy()

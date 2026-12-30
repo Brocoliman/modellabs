@@ -11,8 +11,6 @@ from .model import Net
 
 # Build model
 model = Net(num_classes=num_classes, D=D)
-optimizer = torch.optim.Adam(model.parameters())
-mse = torch.nn.MSELoss()
 
 # Build noise schedule
 timesteps = torch.arange(T+1)
@@ -21,7 +19,9 @@ alpha_hat = alpha_hat / alpha_hat[0]
 alpha_hat = alpha_hat.clamp(min=1e-4)
 
 # Training loop
-def train():
+def train(model, data, classes):
+    optimizer = torch.optim.Adam(model.parameters())
+    mse = torch.nn.MSELoss()
     model = model.to(device)
     data = data.to(device)
     classes = classes.to(torch.long).to(device)
@@ -52,10 +52,7 @@ def train():
     torch.save(model.state_dict(), save_path / f'ddpm{time.strftime("%Y%m%d_%H%M%S")}.pth')
     return losses
 
-def sample(ckpt: Path, y: int, samples: int = 300):
-    # Load model
-    model.load_state_dict(torch.load(HERE / ckpt, map_location='cpu'))
-    
+def sample(model, data, y: int, samples: int = 300):
     ### Start sampling
     x = torch.randn((samples, 2))
     trajectory = torch.empty([T+1, samples, 2])
@@ -75,17 +72,18 @@ def sample(ckpt: Path, y: int, samples: int = 300):
     ### Display work
     trajectory = trajectory.detach().float().cpu().numpy()
     target = data.detach().float().cpu().numpy()
-    visualize(model, alpha_hat, trajectory, target, T, y)
+    visualize(model, lambda eps, t: - eps / torch.sqrt(1 - alpha_hat[t]), trajectory, target, T, y)
     
 if __name__ == "__main__":
     assert len(sys.argv) >= 2
     mode = sys.argv[1]
     if mode == 'train':
-        train()
+        train(model, data, classes)
     elif mode == 'sample':
         ckpt_path = sys.argv[2]
         y = int(sys.argv[3])
-        sample(ckpt_path, y)
+        model.load_state_dict(torch.load(HERE / ckpt_path, map_location='cpu'))
+        sample(model, data, y)
 
 """
 uv run -m 'toy-diffusion.diffusion' train

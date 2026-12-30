@@ -1,4 +1,4 @@
-# config.py: all of these settings apply for both training and sampling
+# config.py
 import torch
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
@@ -14,3 +14,6 @@ save_path = HERE / 'ckpt'
 
 # diffusion
 T = 100
+
+# flow matching: only applies for sampling
+flow_steps = 10
