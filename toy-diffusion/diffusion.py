@@ -57,24 +57,23 @@ def sample(ckpt: Path, y: int, samples: int = 300):
     model.load_state_dict(torch.load(HERE / ckpt, map_location='cpu'))
     
     ### Start sampling
-    x_T = torch.randn((samples, 2))
-    traj = torch.empty([T, samples, 2])
+    x = torch.randn((samples, 2))
+    trajectory = torch.empty([T+1, samples, 2])
+    trajectory[T] = x
     y = torch.tensor(y)
 
     with torch.no_grad():
-        for t in range(T, 0, -1):
-            z = torch.randn_like(x_T) if t > 1 else torch.zeros_like(x_T)
-            x_t = x_T if t == T else traj[t]  # (samples, 2)
-            alpha = alpha_hat[t] / alpha_hat[t-1]
-            sigma = torch.sqrt((1 - alpha) * (1 - alpha_hat[t-1]) / (1 - alpha_hat[t]))
-            t_tensor = t * torch.ones((samples, ), dtype=torch.long)  # (samples,)
-            x_tnext = 1/torch.sqrt(alpha) * (x_t - (1 - alpha)/torch.sqrt(1 - alpha_hat[t]) * 
-                                            (gamma * model(x_t, t_tensor, torch.tensor(y)) + (1-gamma) * model(x_t, t_tensor, torch.tensor(num_classes))))
-            x_tnext = x_tnext + sigma * z
-            traj[t-1] = x_tnext
+        for i in range(T, 0, -1):
+            z = torch.randn_like(x) if i > 1 else torch.zeros_like(x)
+            alpha = alpha_hat[i] / alpha_hat[i-1]
+            sigma = torch.sqrt((1 - alpha) * (1 - alpha_hat[i-1]) / (1 - alpha_hat[i]))
+            t = torch.full((samples, ), i, dtype=torch.long)  # (samples,)
+            out = gamma * model(x, t, y) + (1-gamma) * model(x, t, torch.tensor(num_classes))
+            x = 1/torch.sqrt(alpha) * (x - (1 - alpha)/torch.sqrt(1 - alpha_hat[i]) * out) + sigma * z
+            trajectory[i-1] = x
             
     ### Display work
-    trajectory = torch.cat([traj, x_T.unsqueeze(0)], dim=0).detach().float().cpu().numpy()
+    trajectory = trajectory.detach().float().cpu().numpy()
     target = data.detach().float().cpu().numpy()
     visualize(model, alpha_hat, trajectory, target, T, y)
     
