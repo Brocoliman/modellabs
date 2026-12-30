@@ -2,9 +2,7 @@
 
 Long-term playground for building models that I like across domains~~ end to end, sweep through areas, or focus specifically.
 
-**Status:** early, first project is done and picking the next.
-
-## Done
+## Completed Showcases
 
 **`reasoninglab/`**: LLM post-training and inference from scratch on Qwen3-0.6B-Base
 - KV-cache, batched sampling, GRPO w/ clipping, LoRA
@@ -12,6 +10,10 @@ Long-term playground for building models that I like across domains~~ end to end
 - GRPO took MATH-500 from 29.2 to 42.1 ± 1.9 (3 seeds); LoRA matched at 40.8 ± 1.8, with no measurable MMLU loss
 - Full write-up: [`reasoninglab/report.md`](reasoninglab/report.md)
 - Everything in reasoninglab was fully handwritten
+
+**`toy-diffusion/`**: diffusion and flow matching trained on toy curves on a 2D plane
+- Includes classifier free guidance, score field visualization
+- Brief write-up: [`toy-diffusion/report.md`](toy-diffusion/report.md)
 
 ## Directions
 
