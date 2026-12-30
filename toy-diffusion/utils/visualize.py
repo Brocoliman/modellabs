@@ -1,4 +1,5 @@
 import torch
+import torch.nn as nn
 
 import matplotlib.pyplot as plt
 from matplotlib.widgets import Slider, CheckButtons
@@ -13,11 +14,11 @@ def visualize(model, arrows_func, trajectory, target, T, y):
     grid = torch.stack([X.flatten(), Y.flatten()], dim=1)
 
     # Precompute score fields
-    device = next(model.parameters()).device
+    device = 'cpu'
     grid = grid.to(device)
     scores = torch.zeros((T + 1, len(grid), 2))
 
-    model.eval()
+    if isinstance(model, nn.Module): model.eval()
     with torch.no_grad():
         for t in range(1, T + 1):
             times = torch.full((len(grid),), t, device=device)

@@ -54,7 +54,7 @@ def sample(model, data, y: int, samples: int = 300):
 
     with torch.no_grad():
         for i in range(flow_steps, 0, -1):
-            t = torch.full((samples, ), i / flow_steps, device=device)
+            t = torch.full((samples, ), i / flow_steps)
             out = gamma * model(x, t, y) + (1-gamma) * model(x, t, torch.tensor(num_classes))
             x = x - (1 / flow_steps) * out
             trajectory[i-1] = x
@@ -62,7 +62,15 @@ def sample(model, data, y: int, samples: int = 300):
     ### Display work
     trajectory = trajectory.detach().float().cpu().numpy()
     target = data.detach().float().cpu().numpy()
-    visualize(model, lambda v, t: -v, trajectory, target, T, y)
+    visualize(model, lambda v, t: -v, trajectory, target, flow_steps, y)
+
+def v_star(x_t, t, y):  # t is a float
+    assert (t[0] == t).all()
+    t = t[0]
+    pts = data if y == num_classes else data[classes == y]
+    d2 = ((x_t[:, None, :] - (1 - t) * pts[None]) ** 2).sum(-1)
+    w = torch.softmax(-d2 / (2 * t**2), dim=1)
+    return (x_t - w @ pts) / t
     
 if __name__ == "__main__":
     assert len(sys.argv) >= 2
@@ -70,10 +78,13 @@ if __name__ == "__main__":
     if mode == 'train':
         train(model, data, classes)
     elif mode == 'sample':
-        ckpt_path = sys.argv[2]
+        ckpt_path = Path(HERE / sys.argv[2])
         y = int(sys.argv[3])
-        model.load_state_dict(torch.load(HERE / ckpt_path, map_location='cpu'))
-        sample(model, data, y)
+        if ckpt_path.exists(): 
+            model.load_state_dict(torch.load(ckpt_path, map_location='cpu'))
+            sample(model, data, y)
+        else:
+            sample(v_star, data, y)
 
 """
 uv run -m 'toy-diffusion.flow' train

@@ -73,6 +73,16 @@ def sample(model, data, y: int, samples: int = 300):
     trajectory = trajectory.detach().float().cpu().numpy()
     target = data.detach().float().cpu().numpy()
     visualize(model, lambda eps, t: - eps / torch.sqrt(1 - alpha_hat[t]), trajectory, target, T, y)
+
+def eps_star(x_t, t, y):
+    assert (t[0] == t).all()
+    t = t[0]
+    pts = data if y == num_classes else data[classes == y]
+    ab = alpha_hat[t]
+    d2 = ((x_t[:, None, :] - ab.sqrt() * pts[None]) ** 2).sum(-1)  # (S, N)
+    w = torch.softmax(-d2 / (2 * (1 - ab)), dim=1)
+    x0_mean = w @ pts                                              # E[x0 | x_t]
+    return (x_t - ab.sqrt() * x0_mean) / (1 - ab).sqrt()
     
 if __name__ == "__main__":
     assert len(sys.argv) >= 2
@@ -80,10 +90,13 @@ if __name__ == "__main__":
     if mode == 'train':
         train(model, data, classes)
     elif mode == 'sample':
-        ckpt_path = sys.argv[2]
+        ckpt_path = Path(HERE / sys.argv[2])
         y = int(sys.argv[3])
-        model.load_state_dict(torch.load(HERE / ckpt_path, map_location='cpu'))
-        sample(model, data, y)
+        if ckpt_path.exists():
+            model.load_state_dict(torch.load(ckpt_path, map_location='cpu'))
+            sample(model, data, y)
+        else:
+            sample(eps_star, data, y)
 
 """
 uv run -m 'toy-diffusion.diffusion' train
