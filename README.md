@@ -21,7 +21,7 @@ Cool areas:
 
 - **Generative models**: diffusion, score matching, flow matching
 - **Representation learning**: self-supervised vision (like DINO, JEPA)
-- **Robot learning / world models**: imitation learning, action-conditioned and latent world models, 2D physics sims
+- **Robot learning / world models**: imitation learning, action-conditioned and latent world models, 2D physics sims. Tactile/force data (sim2real, sample efficiency, teleop)
 - **Reinforcement learning**: beyond LLM post-training (model-based, offline)
 - **Continual learning**: plasticity, forgetting, merging
 
